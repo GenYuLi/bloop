@@ -1,0 +1,10 @@
+[package]
+name = "bloop"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "meterial_impulse"
+
+[dependencies]
+rayon = "1.11.0"
