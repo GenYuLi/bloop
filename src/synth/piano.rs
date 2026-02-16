@@ -86,8 +86,6 @@ struct PianoString {
     loss_filter: OnePole,
     dispersion: AllpassFilter,
     active: bool,
-    /// Current loss coefficient (can be increased by damper).
-    normal_loss: f32,
     sample_count: u64,
 }
 
@@ -98,7 +96,6 @@ impl PianoString {
             loss_filter: OnePole::new(0.05),
             dispersion: AllpassFilter::new(-0.3),
             active: false,
-            normal_loss: 0.05,
             sample_count: 0,
         }
     }
@@ -119,8 +116,7 @@ impl PianoString {
         self.dispersion = AllpassFilter::new(register.dispersion_coeff());
 
         // Configure loss filter
-        self.normal_loss = register.loss_coeff();
-        self.loss_filter = OnePole::new(self.normal_loss);
+        self.loss_filter = OnePole::new(register.loss_coeff());
 
         // Generate excitation: noise burst shaped by hammer + soundboard
         let excitation_samples =
@@ -204,7 +200,8 @@ impl PianoString {
 /// Multiple strings per key produce the characteristic "chorus" beating
 /// effect. Detuning is ±1.5 cents (very subtle).
 struct PianoKey {
-    strings: Vec<PianoString>,
+    strings: [PianoString; 3],
+    string_count: u8,
     note: u8,
     active: bool,
     damped: bool,
@@ -213,9 +210,8 @@ struct PianoKey {
 impl PianoKey {
     fn new(sample_rate: f32, string_count: usize) -> Self {
         Self {
-            strings: (0..string_count)
-                .map(|_| PianoString::new(sample_rate))
-                .collect(),
+            strings: std::array::from_fn(|_| PianoString::new(sample_rate)),
+            string_count: string_count as u8,
             note: 0,
             active: false,
             damped: true,
@@ -225,15 +221,16 @@ impl PianoKey {
     fn strike(&mut self, note: u8, velocity: f32, sample_rate: f32) {
         let register = Register::from_note(note);
         let base_freq = midi_to_freq(note);
+        self.string_count = register.string_count() as u8;
 
         // Detune each string by ±1.5 cents for chorus beating
         let detune_cents = [-1.5, 0.0, 1.5];
         let mut rng = NoiseGen::new(note as u32 * 7919 + (velocity * 1000.0) as u32);
 
-        for (i, string) in self.strings.iter_mut().enumerate() {
-            let cents_offset = detune_cents.get(i).copied().unwrap_or(0.0);
+        for i in 0..self.string_count as usize {
+            let cents_offset = detune_cents[i];
             let freq = base_freq * 2.0f32.powf(cents_offset / 1200.0);
-            string.strike(freq, velocity, register, sample_rate, &mut rng);
+            self.strings[i].strike(freq, velocity, register, sample_rate, &mut rng);
         }
 
         self.note = note;
@@ -248,10 +245,11 @@ impl PianoKey {
 
         let mut out = 0.0;
         let mut any_active = false;
-        for string in &mut self.strings {
-            let s = string.process();
+        let count = self.string_count as usize;
+        for i in 0..count {
+            let s = self.strings[i].process();
             out += s;
-            if string.active {
+            if self.strings[i].active {
                 any_active = true;
             }
         }
@@ -261,13 +259,13 @@ impl PianoKey {
         }
 
         // Normalize by number of strings
-        out / self.strings.len() as f32
+        out / count as f32
     }
 
     fn damp(&mut self) {
         if !self.damped {
-            for s in &mut self.strings {
-                s.damp();
+            for i in 0..self.string_count as usize {
+                self.strings[i].damp();
             }
             self.damped = true;
         }
@@ -289,7 +287,7 @@ impl PianoKey {
 /// - Damper simulation (note_off → fast decay)
 /// - Sustain pedal support
 pub struct Piano {
-    voices: Vec<PianoKey>,
+    voices: [PianoKey; MAX_VOICES],
     sample_rate: f32,
     sustain_pedal: bool,
     /// Notes waiting to be damped when sustain pedal is released.
@@ -299,9 +297,7 @@ pub struct Piano {
 impl Piano {
     pub fn new(sample_rate: f32) -> Self {
         Self {
-            voices: (0..MAX_VOICES)
-                .map(|_| PianoKey::new(sample_rate, 3)) // allocate max strings
-                .collect(),
+            voices: std::array::from_fn(|_| PianoKey::new(sample_rate, 3)),
             sample_rate,
             sustain_pedal: false,
             sustained_notes: Vec::new(),
@@ -332,8 +328,8 @@ impl Piano {
             .iter()
             .enumerate()
             .max_by(|(_, a), (_, b)| {
-                let a_age = a.strings.first().map_or(0, |s| s.sample_count);
-                let b_age = b.strings.first().map_or(0, |s| s.sample_count);
+                let a_age = a.strings[0].sample_count;
+                let b_age = b.strings[0].sample_count;
                 a_age.cmp(&b_age)
             })
             .map(|(i, _)| i)
@@ -343,19 +339,12 @@ impl Piano {
 
 impl Instrument for Piano {
     fn note_on(&mut self, note: u8, velocity: f32) {
-        let register = Register::from_note(note);
-        let string_count = register.string_count();
         let sr = self.sample_rate;
 
         let idx = self.allocate_voice(note);
 
-        // Ensure the voice has the right number of strings
-        let voice = &mut self.voices[idx];
-        if voice.strings.len() != string_count {
-            *voice = PianoKey::new(sr, string_count);
-        }
-
-        voice.strike(note, velocity, sr);
+        // Strike the voice (string_count is set inside strike based on register)
+        self.voices[idx].strike(note, velocity, sr);
     }
 
     fn note_off(&mut self, note: u8) {
@@ -378,7 +367,7 @@ impl Instrument for Piano {
             out += voice.process();
         }
         // Scale down to prevent clipping with many simultaneous voices
-        (out * 0.25).clamp(-1.0, 1.0)
+        out * 0.25
     }
 
     fn name(&self) -> &str {

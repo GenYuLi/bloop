@@ -24,6 +24,7 @@ impl NoiseGen {
     }
 
     /// White noise: uniform distribution in -1.0..1.0
+    #[inline]
     pub fn white(&mut self) -> f32 {
         let val = self.next_u32();
         (val as f32 / u32::MAX as f32) * 2.0 - 1.0
@@ -57,6 +58,7 @@ impl PinkNoise {
         }
     }
 
+    #[inline]
     pub fn next_sample(&mut self) -> f32 {
         self.index = self.index.wrapping_add(1);
         let last_index = self.index.wrapping_sub(1);

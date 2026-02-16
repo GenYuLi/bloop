@@ -9,6 +9,7 @@ use crate::dsp::oscillator::PhaseAccumulator;
 /// Includes tanh saturation for warmth and a sub-harmonic for weight.
 pub struct Kick {
     sample_rate: f32,
+    dt: f32,
     active: bool,
     phase: PhaseAccumulator,
     sub_phase: PhaseAccumulator,
@@ -23,6 +24,7 @@ impl Kick {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sample_rate,
+            dt: 1.0 / sample_rate,
             active: false,
             phase: PhaseAccumulator::new(sample_rate),
             sub_phase: PhaseAccumulator::new(sample_rate),
@@ -48,6 +50,7 @@ impl Kick {
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 
     pub fn process(&mut self) -> f32 {
@@ -55,7 +58,7 @@ impl Kick {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         // Pitch envelope: exponential sweep from 150Hz to 50Hz
         let pitch = 50.0 + 100.0 * (-30.0 * self.time).exp();

@@ -41,6 +41,7 @@ impl Oscillator {
     }
 
     /// Generate the next sample and advance phase.
+    #[inline]
     pub fn next_sample(&mut self) -> f32 {
         let value = match self.waveform {
             Waveform::Sine => (2.0 * PI * self.phase).sin(),
@@ -88,6 +89,7 @@ impl Oscillator {
 pub struct PhaseAccumulator {
     phase: f32,
     sample_rate: f32,
+    two_pi_over_sr: f32,
 }
 
 impl PhaseAccumulator {
@@ -95,6 +97,7 @@ impl PhaseAccumulator {
         Self {
             phase: 0.0,
             sample_rate,
+            two_pi_over_sr: 2.0 * PI / sample_rate,
         }
     }
 
@@ -107,7 +110,7 @@ impl PhaseAccumulator {
     /// Advance phase by one sample at `freq` Hz and return sin(phase).
     #[inline]
     pub fn tick(&mut self, freq: f32) -> f32 {
-        self.phase += 2.0 * PI * freq / self.sample_rate;
+        self.phase += freq * self.two_pi_over_sr;
         if self.phase > 2.0 * PI {
             self.phase -= 2.0 * PI;
         }
@@ -116,5 +119,6 @@ impl PhaseAccumulator {
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.two_pi_over_sr = 2.0 * PI / rate;
     }
 }

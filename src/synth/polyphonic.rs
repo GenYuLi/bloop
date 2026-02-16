@@ -25,19 +25,19 @@ pub struct PolyphonicInstrument<V: Voice> {
     voice_alloc: VoiceAllocator,
     pub effect_chain: EffectChain,
     gain: f32,
-    inst_name: String,
+    inst_name: &'static str,
     sample_rate: f32,
 }
 
 impl<V: Voice> PolyphonicInstrument<V> {
-    pub fn new(voices: Vec<V>, gain: f32, name: &str, sample_rate: f32) -> Self {
+    pub fn new(voices: Vec<V>, gain: f32, name: &'static str, sample_rate: f32) -> Self {
         let num_voices = voices.len();
         Self {
             voices,
             voice_alloc: VoiceAllocator::new(num_voices),
             effect_chain: EffectChain::new(),
             gain,
-            inst_name: name.to_string(),
+            inst_name: name,
             sample_rate,
         }
     }
@@ -61,7 +61,8 @@ impl<V: Voice + Send + Sync> Instrument for PolyphonicInstrument<V> {
     }
 
     fn note_off(&mut self, note: u8) {
-        for idx in self.voice_alloc.note_off(note) {
+        let (released, count) = self.voice_alloc.note_off(note);
+        for &idx in &released[..count] {
             self.voices[idx].note_off();
         }
     }
@@ -74,11 +75,11 @@ impl<V: Voice + Send + Sync> Instrument for PolyphonicInstrument<V> {
             .map(|v| v.process())
             .sum();
         let scaled = sum * self.gain;
-        self.effect_chain.process(scaled).clamp(-1.0, 1.0)
+        self.effect_chain.process(scaled)
     }
 
     fn name(&self) -> &str {
-        &self.inst_name
+        self.inst_name
     }
 
     fn set_sample_rate(&mut self, rate: f32) {

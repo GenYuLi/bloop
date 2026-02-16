@@ -14,8 +14,8 @@ const MAX_VOICES: usize = 16;
 pub struct SynthLead {
     voice_alloc: VoiceAllocator,
     /// Per-voice: two oscillators (osc1 + detuned osc2)
-    oscillators: Vec<[Oscillator; 2]>,
-    envelopes: Vec<Adsr>,
+    oscillators: [[Oscillator; 2]; MAX_VOICES],
+    envelopes: [Adsr; MAX_VOICES],
     filter: BiquadFilter,
     pub waveform: Waveform,
     pub detune_cents: f32,
@@ -43,18 +43,15 @@ impl SynthLead {
         effect_chain: EffectChain,
         sample_rate: f32,
     ) -> Self {
-        let oscillators: Vec<[Oscillator; 2]> = (0..MAX_VOICES)
-            .map(|_| {
-                [
-                    Oscillator::new(waveform, 440.0, sample_rate),
-                    Oscillator::new(waveform, 440.0, sample_rate),
-                ]
-            })
-            .collect();
+        let oscillators: [[Oscillator; 2]; MAX_VOICES] = std::array::from_fn(|_| {
+            [
+                Oscillator::new(waveform, 440.0, sample_rate),
+                Oscillator::new(waveform, 440.0, sample_rate),
+            ]
+        });
 
-        let envelopes: Vec<Adsr> = (0..MAX_VOICES)
-            .map(|_| Adsr::new(attack, decay, sustain, release, sample_rate))
-            .collect();
+        let envelopes: [Adsr; MAX_VOICES] =
+            std::array::from_fn(|_| Adsr::new(attack, decay, sustain, release, sample_rate));
 
         let filter = BiquadFilter::new(FilterType::LowPass, filter_cutoff, filter_q, sample_rate);
 
@@ -160,8 +157,8 @@ impl Instrument for SynthLead {
     }
 
     fn note_off(&mut self, note: u8) {
-        let released = self.voice_alloc.note_off(note);
-        for idx in released {
+        let (released, count) = self.voice_alloc.note_off(note);
+        for &idx in &released[..count] {
             self.envelopes[idx].release();
         }
     }
@@ -185,7 +182,7 @@ impl Instrument for SynthLead {
         // Effect chain
         let output = self.effect_chain.process(filtered);
 
-        output.clamp(-1.0, 1.0)
+        output
     }
 
     fn name(&self) -> &str {

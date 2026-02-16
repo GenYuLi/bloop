@@ -41,6 +41,7 @@ impl DelayLine {
 
     /// Read the oldest sample (delay output), with linear interpolation
     /// for the fractional delay component.
+    #[inline]
     pub fn read(&self) -> f32 {
         if self.fractional < 1e-6 {
             return self.buffer[self.write_pos];
@@ -58,6 +59,7 @@ impl DelayLine {
     }
 
     /// Read at a fractional tap position with linear interpolation.
+    #[inline]
     pub fn read_at_fractional(&self, offset: f32) -> f32 {
         let int_offset = offset.floor() as usize;
         let frac = offset - int_offset as f32;
@@ -67,6 +69,7 @@ impl DelayLine {
     }
 
     /// Write a new sample and advance the write position.
+    #[inline]
     pub fn write(&mut self, sample: f32) {
         self.buffer[self.write_pos] = sample;
         self.write_pos = (self.write_pos + 1) % self.length;

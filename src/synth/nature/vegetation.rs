@@ -34,6 +34,7 @@ pub enum VegetationType {
 /// - Random flutter events simulate individual leaves/branches catching gusts
 pub struct Vegetation {
     sample_rate: f32,
+    dt: f32,
     veg_type: VegetationType,
     intensity: f32,
 
@@ -72,6 +73,7 @@ impl Vegetation {
 
         Self {
             sample_rate,
+            dt: 1.0 / sample_rate,
             veg_type,
             intensity: 0.0,
             pink: PinkNoise::new(200),
@@ -126,7 +128,7 @@ impl Instrument for Vegetation {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         // --- Gust modulation (slow, organic) ---
         self.gust_phase += 2.0 * PI * self.gust_speed * dt;
@@ -201,7 +203,7 @@ impl Instrument for Vegetation {
             out += whistle * whistle_strength * self.flutter_current * gust;
         }
 
-        out.clamp(-1.0, 1.0)
+        out
     }
 
     fn name(&self) -> &str {
@@ -215,5 +217,6 @@ impl Instrument for Vegetation {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 }

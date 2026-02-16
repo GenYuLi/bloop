@@ -18,10 +18,9 @@ struct GuitarString {
     prev_sample: f32,
     /// Additional one-pole smoothing for frequency-dependent decay
     damping_filter: OnePole,
+    sample_count: u64,
     note: u8,
     active: bool,
-    energy: f32,
-    sample_count: u64,
 }
 
 impl GuitarString {
@@ -32,7 +31,6 @@ impl GuitarString {
             damping_filter: OnePole::new(0.1),
             note: 0,
             active: false,
-            energy: 0.0,
             sample_count: 0,
         }
     }
@@ -60,7 +58,6 @@ impl GuitarString {
 
         self.note = note;
         self.active = true;
-        self.energy = velocity;
         self.sample_count = 0;
     }
 
@@ -149,7 +146,7 @@ impl BodyResonance {
 /// - Acoustic body resonance model
 /// - Strum support with configurable stagger delay
 pub struct Guitar {
-    strings: Vec<GuitarString>,
+    strings: [GuitarString; MAX_VOICES],
     body: BodyResonance,
     sample_rate: f32,
     /// Pending strum notes: (note, velocity, delay_in_samples)
@@ -163,9 +160,7 @@ pub struct Guitar {
 impl Guitar {
     pub fn new(sample_rate: f32) -> Self {
         Self {
-            strings: (0..MAX_VOICES)
-                .map(|_| GuitarString::new(sample_rate))
-                .collect(),
+            strings: std::array::from_fn(|_| GuitarString::new(sample_rate)),
             body: BodyResonance::new(sample_rate),
             sample_rate,
             strum_queue: Vec::new(),
@@ -223,14 +218,18 @@ impl Instrument for Guitar {
         if !self.strum_queue.is_empty() {
             let sr = self.sample_rate;
             let counter = self.strum_counter;
-            // Collect notes that should trigger this sample
-            let to_trigger: Vec<(u8, f32)> = self.strum_queue
-                .iter()
-                .filter(|&&(_, _, delay)| delay == counter)
-                .map(|&(note, vel, _)| (note, vel))
-                .collect();
 
-            for (note, vel) in to_trigger {
+            // Collect notes to trigger into a fixed-size buffer
+            let mut to_trigger: [(u8, f32); 6] = [(0, 0.0); 6];
+            let mut trigger_count = 0;
+            for &(note, vel, delay) in &self.strum_queue {
+                if delay == counter && trigger_count < 6 {
+                    to_trigger[trigger_count] = (note, vel);
+                    trigger_count += 1;
+                }
+            }
+
+            for &(note, vel) in &to_trigger[..trigger_count] {
                 let idx = self.find_free_string();
                 self.strings[idx].pluck(note, vel, sr);
             }
@@ -256,7 +255,7 @@ impl Instrument for Guitar {
             dry
         };
 
-        shaped.clamp(-1.0, 1.0)
+        shaped
     }
 
     fn name(&self) -> &str {

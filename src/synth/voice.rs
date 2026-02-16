@@ -3,10 +3,10 @@
 /// Tracks which note is playing and whether the voice is active.
 #[derive(Debug, Clone)]
 pub struct VoiceSlot {
-    pub note: u8,
-    pub velocity: f32,
-    pub active: bool,
     pub age: u64, // sample counter for voice stealing
+    pub velocity: f32,
+    pub note: u8,
+    pub active: bool,
 }
 
 impl VoiceSlot {
@@ -69,16 +69,21 @@ impl VoiceAllocator {
         idx
     }
 
-    /// Release all voices playing the given note. Returns indices of released voices.
-    pub fn note_off(&mut self, note: u8) -> Vec<usize> {
-        let mut released = Vec::new();
+    /// Release all voices playing the given note.
+    /// Returns (indices, count) — iterate `indices[..count]`.
+    pub fn note_off(&mut self, note: u8) -> ([usize; 8], usize) {
+        let mut released = [0usize; 8];
+        let mut count = 0;
         for (i, voice) in self.voices.iter_mut().enumerate() {
             if voice.active && voice.note == note {
                 voice.active = false;
-                released.push(i);
+                if count < 8 {
+                    released[count] = i;
+                    count += 1;
+                }
             }
         }
-        released
+        (released, count)
     }
 
     pub fn voices(&self) -> &[VoiceSlot] {

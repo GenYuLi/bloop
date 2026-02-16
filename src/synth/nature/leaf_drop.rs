@@ -27,6 +27,7 @@ pub struct LeafImpact {
     time: f32,
     velocity: f32,
     sample_rate: f32,
+    dt: f32,
     // Impact transient
     impact_decay: ExpDecay,
     noise: NoiseGen,
@@ -49,6 +50,7 @@ impl LeafImpact {
             time: 0.0,
             velocity: 0.0,
             sample_rate,
+            dt: 1.0 / sample_rate,
             impact_decay: ExpDecay::new(200.0, sample_rate),
             noise: NoiseGen::new(1),
             mode_phases: [PhaseAccumulator::new(sample_rate); 4],
@@ -106,7 +108,7 @@ impl LeafImpact {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         // 1. Impact transient: short noise burst (the "pat")
         let impact_env = self.impact_decay.next_sample();
@@ -162,6 +164,7 @@ impl Voice for LeafImpact {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 }
 

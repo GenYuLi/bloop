@@ -13,6 +13,7 @@ use crate::synth::instrument::Instrument;
 /// - Intensity controls both spectral content and amplitude naturally
 pub struct Wind {
     sample_rate: f32,
+    dt: f32,
     intensity: f32,
 
     // Two decorrelated pink noise sources for richer texture
@@ -41,6 +42,7 @@ impl Wind {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sample_rate,
+            dt: 1.0 / sample_rate,
             intensity: 0.3,
             pink1: PinkNoise::new(77),
             pink2: PinkNoise::new(203),
@@ -90,7 +92,7 @@ impl Instrument for Wind {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         // Update filters periodically (not every sample for efficiency)
         // Approximate: update when intensity changes noticeably
@@ -134,7 +136,7 @@ impl Instrument for Wind {
 
         let wind = smoothed * gust * i;
 
-        wind.clamp(-1.0, 1.0)
+        wind
     }
 
     fn name(&self) -> &str {
@@ -143,6 +145,7 @@ impl Instrument for Wind {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
         self.update_filters_for_intensity();
         self.hp_hiss.set_params(3000.0, 0.5, rate);
     }

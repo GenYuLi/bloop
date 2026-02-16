@@ -26,6 +26,7 @@ impl Distortion {
         }
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         let distorted = (input * self.drive).tanh();
         let shaped = self.tone_filter.process(distorted);
@@ -64,6 +65,7 @@ impl Chorus {
         }
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         self.delay_line.write(input);
 
@@ -106,6 +108,7 @@ impl Delay {
         }
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         let delayed = self.delay_line.read();
         self.delay_line.write(input + self.feedback * delayed);
@@ -204,6 +207,7 @@ impl Reverb {
         }
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         // Parallel comb filters
         let mut comb_sum = 0.0;
@@ -243,6 +247,7 @@ impl EffectChain {
         }
     }
 
+    #[inline]
     pub fn process(&mut self, mut sample: f32) -> f32 {
         if let Some(ref mut dist) = self.distortion {
             sample = dist.process(sample);

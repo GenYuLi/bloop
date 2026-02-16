@@ -108,7 +108,7 @@ impl Instrument for Rain {
         let patter_shaped = self.patter_bp.process(patter);
         let patter_out = patter_shaped * self.intensity * 0.20;
 
-        (drops + ambient + patter_out).clamp(-1.0, 1.0)
+        drops + ambient + patter_out
     }
 
     fn name(&self) -> &str {

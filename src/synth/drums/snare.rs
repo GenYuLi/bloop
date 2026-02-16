@@ -10,6 +10,7 @@ use crate::dsp::oscillator::PhaseAccumulator;
 /// 2. Filtered noise band (snare wire buzz) through band-pass filter
 pub struct Snare {
     sample_rate: f32,
+    dt: f32,
     active: bool,
     time: f32,
     velocity: f32,
@@ -28,6 +29,7 @@ impl Snare {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sample_rate,
+            dt: 1.0 / sample_rate,
             active: false,
             time: 0.0,
             velocity: 0.0,
@@ -60,6 +62,7 @@ impl Snare {
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
         self.noise_bp_filter.set_params(3500.0, 1.2, rate);
         self.noise_hp_filter.set_params(1500.0, 0.707, rate);
     }
@@ -69,7 +72,7 @@ impl Snare {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         // Slight pitch envelope on body modes (drops ~20% in first 10ms)
         let pitch_env = 1.0 + 0.2 * (-100.0 * self.time).exp();

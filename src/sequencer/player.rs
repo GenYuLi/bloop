@@ -116,7 +116,7 @@ impl Player {
             track_state.push(TrackPlayState {
                 instrument_idx: inst_idx,
                 event_cursor: 0,
-                active_notes: Vec::new(),
+                active_notes: Vec::with_capacity(32),
                 audio_buffer,
                 audio_offset: 0,
             });

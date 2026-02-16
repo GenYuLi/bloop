@@ -11,6 +11,7 @@ use crate::synth::instrument::{midi_to_freq, Instrument};
 /// ripple effect that naturally follows the primary impact.
 pub struct WaterDrop {
     sample_rate: f32,
+    dt: f32,
     // Active drops
     drops: Vec<DropVoice>,
 }
@@ -38,6 +39,7 @@ impl WaterDrop {
     pub fn new(sample_rate: f32) -> Self {
         Self {
             sample_rate,
+            dt: 1.0 / sample_rate,
             drops: Vec::new(),
         }
     }
@@ -92,9 +94,10 @@ impl Instrument for WaterDrop {
     }
 
     fn process(&mut self) -> f32 {
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
         let mut out = 0.0;
-        let mut new_drops: Vec<(f32, f32)> = Vec::new();
+        let mut new_drops: [(f32, f32); 4] = [(0.0, 0.0); 4];
+        let mut new_drop_count = 0;
 
         for drop in &mut self.drops {
             if !drop.active {
@@ -110,7 +113,10 @@ impl Instrument for WaterDrop {
             // Check if it's time to spawn secondary ripple
             if !drop.spawned_secondary && t >= drop.secondary_time {
                 drop.spawned_secondary = true;
-                new_drops.push((drop.secondary_freq, drop.secondary_amp));
+                if new_drop_count < 4 {
+                    new_drops[new_drop_count] = (drop.secondary_freq, drop.secondary_amp);
+                    new_drop_count += 1;
+                }
             }
 
             // Frequency chirp (quadratic sweep)
@@ -133,14 +139,14 @@ impl Instrument for WaterDrop {
         }
 
         // Spawn secondary ripples (outside the borrow of self.drops)
-        for (freq, amp) in new_drops {
+        for &(freq, amp) in &new_drops[..new_drop_count] {
             self.spawn_drop_inner(freq, amp, false);
         }
 
         // Clean up finished drops
         self.drops.retain(|d| d.active);
 
-        out.clamp(-1.0, 1.0)
+        out
     }
 
     fn name(&self) -> &str {
@@ -149,5 +155,6 @@ impl Instrument for WaterDrop {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 }

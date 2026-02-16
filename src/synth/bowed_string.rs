@@ -27,7 +27,6 @@ pub struct BowedStringVoice {
     reflection_filter: OnePole,
     brightness_filter: BiquadFilter,
     envelope: Adsr,
-    note: u8,
     active: bool,
     sample_rate: f32,
     /// Previous string velocity at bow for smoothing
@@ -58,7 +57,6 @@ impl BowedStringVoice {
             brightness_filter,
             // Slow attack simulates bow catching the string gradually
             envelope: Adsr::new(0.15, 0.08, 0.80, 0.25, sample_rate),
-            note: 0,
             active: false,
             sample_rate,
             prev_string_vel: 0.0,
@@ -78,7 +76,6 @@ impl BowedStringVoice {
         self.bow_velocity = 0.15 + 0.15 * velocity;
         // Bow force controls how hard the bow presses — affects tone
         self.bow_force = 0.6 + 0.3 * velocity;
-        self.note = note;
         self.active = true;
         self.prev_string_vel = 0.0;
 

@@ -153,6 +153,7 @@ impl BiquadFilter {
     }
 
     /// Process one sample through the filter.
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         let output =
             self.b0 * input + self.b1 * self.x1 + self.b2 * self.x2
@@ -202,6 +203,7 @@ impl AllpassFilter {
         self.y1 = 0.0;
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         // y[n] = a * x[n] + x[n-1] - a * y[n-1]
         let output = self.coeff * input + self.x1 - self.coeff * self.y1;
@@ -236,6 +238,7 @@ impl OnePole {
         self.prev = 0.0;
     }
 
+    #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
         let output = (1.0 - self.coeff) * input + self.coeff * self.prev;
         self.prev = output;

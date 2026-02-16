@@ -12,6 +12,7 @@ pub struct Adsr {
     level: f32,
     time_in_stage: f32,
     sample_rate: f32,
+    dt: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,11 +35,13 @@ impl Adsr {
             level: 0.0,
             time_in_stage: 0.0,
             sample_rate,
+            dt: 1.0 / sample_rate,
         }
     }
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 
     pub fn trigger(&mut self) {
@@ -53,12 +56,14 @@ impl Adsr {
         }
     }
 
+    #[inline]
     pub fn is_active(&self) -> bool {
         self.state != AdsrState::Idle
     }
 
+    #[inline]
     pub fn next_sample(&mut self) -> f32 {
-        let dt = 1.0 / self.sample_rate;
+        let dt = self.dt;
 
         match self.state {
             AdsrState::Idle => {
@@ -118,23 +123,26 @@ impl Adsr {
 #[derive(Debug, Clone)]
 pub struct ExpDecay {
     pub decay_rate: f32, // Higher = faster decay
-    active: bool,
     time: f32,
+    dt: f32,
     sample_rate: f32,
+    active: bool,
 }
 
 impl ExpDecay {
     pub fn new(decay_rate: f32, sample_rate: f32) -> Self {
         Self {
             decay_rate,
-            active: false,
             time: 0.0,
+            dt: 1.0 / sample_rate,
             sample_rate,
+            active: false,
         }
     }
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.dt = 1.0 / rate;
     }
 
     pub fn trigger(&mut self) {
@@ -142,16 +150,18 @@ impl ExpDecay {
         self.time = 0.0;
     }
 
+    #[inline]
     pub fn is_active(&self) -> bool {
         self.active
     }
 
+    #[inline]
     pub fn next_sample(&mut self) -> f32 {
         if !self.active {
             return 0.0;
         }
         let level = (-self.decay_rate * self.time).exp();
-        self.time += 1.0 / self.sample_rate;
+        self.time += self.dt;
         if level < 0.0001 {
             self.active = false;
             return 0.0;
