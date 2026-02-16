@@ -15,6 +15,7 @@ use bloop::sequencer::track::{InstrumentType, Track};
 use bloop::synth::drums::{self, DrumKit};
 use bloop::synth::guitar::Guitar;
 use bloop::synth::instrument::Instrument;
+use bloop::synth::piano::Piano;
 use bloop::synth::nature::leaf_drop::LeafDrop;
 use bloop::synth::nature::vegetation::Vegetation;
 use bloop::synth::nature::wind::Wind;
@@ -108,7 +109,7 @@ fn print_help() {
     println!("  bloop demo                         Play built-in demo");
     println!();
     println!("INSTRUMENTS:");
-    println!("  guitar, drums, water, rain");
+    println!("  guitar, piano, drums, water, rain");
     println!("  wind, leaf, grass, leaves, tree, banyan");
     println!();
     println!("ANALYSIS MODES:");
@@ -136,6 +137,7 @@ fn play_instrument_test(
     let sr = DEFAULT_SAMPLE_RATE as f32;
     let mut inst: Box<dyn Instrument> = match instrument_type {
         InstrumentType::Guitar => Box::new(Guitar::new(sr)),
+        InstrumentType::Piano => Box::new(Piano::new(sr)),
         InstrumentType::Drums => Box::new(DrumKit::new(sr)),
         InstrumentType::WaterDrop => Box::new(WaterDrop::new(sr)),
         InstrumentType::Rain => Box::new(Rain::new(sr)),

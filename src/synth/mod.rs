@@ -4,5 +4,6 @@ pub mod water_drop;
 pub mod rain;
 pub mod guitar;
 pub mod drums;
+pub mod piano;
 pub mod sampler;
 pub mod nature;

@@ -34,6 +34,7 @@ impl<'a> Widget for InstrumentPanelView<'a> {
 
         let inst_name = match &track.instrument {
             InstrumentType::Guitar => "Guitar (Karplus-Strong)".to_string(),
+            InstrumentType::Piano => "Piano (Commuted Waveguide)".to_string(),
             InstrumentType::Drums => "Drum Kit (Modal Synthesis)".to_string(),
             InstrumentType::WaterDrop => "Water Drop (Minnaert)".to_string(),
             InstrumentType::Rain => "Rain (Stochastic)".to_string(),
@@ -84,6 +85,12 @@ impl<'a> Widget for InstrumentPanelView<'a> {
                 Line::from("  Damping: 0.5"),
                 Line::from("  Pluck position: 0.14"),
                 Line::from("  Feedback: 0.998"),
+            ],
+            InstrumentType::Piano => vec![
+                Line::from("  Model: Commuted Waveguide (Smith 1995)"),
+                Line::from("  Voices: 16 polyphony"),
+                Line::from("  Strings: 1 (bass) / 2 (tenor) / 3 (treble)"),
+                Line::from("  Dispersion: allpass inharmonicity"),
             ],
             InstrumentType::Drums => vec![
                 Line::from("  Kick freq: 150->50 Hz"),

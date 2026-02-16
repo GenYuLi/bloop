@@ -5,6 +5,7 @@ use crate::sequencer::track::InstrumentType;
 use crate::synth::drums::DrumKit;
 use crate::synth::guitar::Guitar;
 use crate::synth::instrument::Instrument;
+use crate::synth::piano::Piano;
 use crate::synth::nature::leaf_drop::LeafDrop;
 use crate::synth::nature::vegetation::Vegetation;
 use crate::synth::nature::wind::Wind;
@@ -53,6 +54,7 @@ impl Player {
 
             let inst: Box<dyn Instrument> = match &track.instrument {
                 InstrumentType::Guitar => Box::new(Guitar::new(sample_rate)),
+                InstrumentType::Piano => Box::new(Piano::new(sample_rate)),
                 InstrumentType::Drums => Box::new(DrumKit::new(sample_rate)),
                 InstrumentType::WaterDrop => Box::new(WaterDrop::new(sample_rate)),
                 InstrumentType::Rain => Box::new(Rain::new(sample_rate)),

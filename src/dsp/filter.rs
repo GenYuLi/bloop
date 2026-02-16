@@ -167,6 +167,50 @@ impl BiquadFilter {
     }
 }
 
+/// First-order allpass filter for piano string dispersion (inharmonicity).
+///
+/// Transfer function: H(z) = (a + z⁻¹) / (1 + a·z⁻¹)
+///
+/// Does not change amplitude — only shifts phase, causing higher partials
+/// to be delayed differently. This produces the inharmonic "metallic" quality
+/// characteristic of piano strings with finite stiffness.
+#[derive(Debug, Clone)]
+pub struct AllpassFilter {
+    coeff: f32,
+    x1: f32,
+    y1: f32,
+}
+
+impl AllpassFilter {
+    /// `coeff` controls the amount of dispersion.
+    /// Negative values (e.g. -0.5) produce typical piano-like inharmonicity.
+    /// Magnitude closer to 1.0 = more dispersion.
+    pub fn new(coeff: f32) -> Self {
+        Self {
+            coeff,
+            x1: 0.0,
+            y1: 0.0,
+        }
+    }
+
+    pub fn set_coeff(&mut self, coeff: f32) {
+        self.coeff = coeff;
+    }
+
+    pub fn reset(&mut self) {
+        self.x1 = 0.0;
+        self.y1 = 0.0;
+    }
+
+    pub fn process(&mut self, input: f32) -> f32 {
+        // y[n] = a * x[n] + x[n-1] - a * y[n-1]
+        let output = self.coeff * input + self.x1 - self.coeff * self.y1;
+        self.x1 = input;
+        self.y1 = output;
+        output
+    }
+}
+
 /// Simple one-pole low-pass filter for smoothing.
 /// Good for Karplus-Strong string damping.
 #[derive(Debug, Clone)]

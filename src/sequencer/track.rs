@@ -4,6 +4,7 @@ use crate::sequencer::event::NoteEvent;
 #[derive(Debug, Clone, PartialEq)]
 pub enum InstrumentType {
     Guitar,
+    Piano,
     Drums,
     WaterDrop,
     Rain,
@@ -29,6 +30,7 @@ impl InstrumentType {
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "guitar" => Some(InstrumentType::Guitar),
+            "piano" => Some(InstrumentType::Piano),
             "drums" => Some(InstrumentType::Drums),
             "water_drop" | "waterdrop" | "water" => Some(InstrumentType::WaterDrop),
             "rain" => Some(InstrumentType::Rain),
