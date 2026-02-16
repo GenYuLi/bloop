@@ -1,0 +1,260 @@
+use crate::dsp::delay_line::DelayLine;
+use crate::dsp::filter::{BiquadFilter, FilterType, OnePole};
+use crate::dsp::noise::NoiseGen;
+use crate::synth::instrument::{midi_to_freq, Instrument};
+
+const MAX_VOICES: usize = 6; // A guitar has 6 strings
+
+/// A single guitar string using Extended Karplus-Strong synthesis.
+///
+/// Improvements over basic KS:
+/// 1. Fractional delay interpolation for accurate pitch
+/// 2. Two-point averaging filter (classic KS damping)
+/// 3. Frequency-dependent damping (higher notes decay faster)
+/// 4. Shaped noise excitation at the pluck point
+struct GuitarString {
+    delay_line: DelayLine,
+    /// Classic KS two-point average filter for string damping
+    prev_sample: f32,
+    /// Additional one-pole smoothing for frequency-dependent decay
+    damping_filter: OnePole,
+    note: u8,
+    active: bool,
+    energy: f32,
+    sample_count: u64,
+}
+
+impl GuitarString {
+    fn new(sample_rate: f32) -> Self {
+        Self {
+            delay_line: DelayLine::new((sample_rate / 80.0) as usize), // lowest note ~80Hz
+            prev_sample: 0.0,
+            damping_filter: OnePole::new(0.1),
+            note: 0,
+            active: false,
+            energy: 0.0,
+            sample_count: 0,
+        }
+    }
+
+    fn pluck(&mut self, note: u8, velocity: f32, sample_rate: f32) {
+        let freq = midi_to_freq(note);
+        self.delay_line = DelayLine::for_frequency(freq, sample_rate);
+
+        // Higher notes get more damping (strings lose energy faster at high frequencies)
+        let brightness = 0.05 + 0.15 * (1.0 - note as f32 / 127.0);
+        self.damping_filter = OnePole::new(brightness);
+        self.prev_sample = 0.0;
+
+        // Fill delay line with shaped noise burst (excitation)
+        let mut rng = NoiseGen::new(note as u32 * 1000 + (velocity * 100.0) as u32);
+        let len = self.delay_line.length();
+        self.delay_line.fill_with(|i| {
+            let pos = i as f32 / len as f32;
+            // Shape: emphasize the pluck point (around 1/7 of string length)
+            // This creates the characteristic brightness of a guitar pluck
+            let pluck_pos = 0.14;
+            let shape = (std::f32::consts::PI * pos / pluck_pos).sin().abs();
+            rng.white() * velocity * shape.min(1.0)
+        });
+
+        self.note = note;
+        self.active = true;
+        self.energy = velocity;
+        self.sample_count = 0;
+    }
+
+    fn process(&mut self) -> f32 {
+        if !self.active {
+            return 0.0;
+        }
+
+        // Read with fractional delay interpolation for accurate pitch
+        let output = self.delay_line.read();
+
+        // Classic Karplus-Strong: two-point averaging filter
+        // y[n] = 0.5 * (x[n] + x[n-1])
+        // This naturally attenuates high frequencies faster than low ones,
+        // simulating how real strings lose energy.
+        let averaged = 0.5 * (output + self.prev_sample);
+        self.prev_sample = output;
+
+        // Additional frequency-dependent smoothing
+        let filtered = self.damping_filter.process(averaged);
+
+        // Feed back into the delay line (slightly attenuated for energy loss)
+        self.delay_line.write(filtered * 0.999);
+
+        self.sample_count += 1;
+
+        // Check if string has decayed enough to deactivate
+        if self.sample_count > 1000 && output.abs() < 0.0001 {
+            self.active = false;
+        }
+
+        output
+    }
+
+    fn mute(&mut self) {
+        // Increase damping to simulate palm-muting or finger-muting
+        self.damping_filter.set_coeff(0.9);
+    }
+}
+
+/// Guitar body resonance model.
+///
+/// Simulates the acoustic guitar body as a set of resonant formants.
+/// These peaks color the raw string sound with the warmth and character
+/// of a wooden body.
+struct BodyResonance {
+    filters: [BiquadFilter; 3],
+}
+
+impl BodyResonance {
+    fn new(sample_rate: f32) -> Self {
+        Self {
+            filters: [
+                // Low body resonance (~100Hz, warm bass)
+                BiquadFilter::new(FilterType::BandPass, 100.0, 2.0, sample_rate),
+                // Mid body resonance (~250Hz, wood character)
+                BiquadFilter::new(FilterType::BandPass, 250.0, 1.5, sample_rate),
+                // Upper body resonance (~450Hz, presence)
+                BiquadFilter::new(FilterType::BandPass, 450.0, 1.0, sample_rate),
+            ],
+        }
+    }
+
+    fn set_sample_rate(&mut self, rate: f32) {
+        self.filters[0].set_params(100.0, 2.0, rate);
+        self.filters[1].set_params(250.0, 1.5, rate);
+        self.filters[2].set_params(450.0, 1.0, rate);
+    }
+
+    fn process(&mut self, input: f32) -> f32 {
+        // Mix body resonance with dry signal
+        let body = self.filters[0].process(input) * 0.3
+            + self.filters[1].process(input) * 0.25
+            + self.filters[2].process(input) * 0.15;
+        // Blend: mostly dry string + some body coloring
+        input * 0.65 + body
+    }
+}
+
+/// Guitar synthesizer using Extended Karplus-Strong algorithm.
+///
+/// Features:
+/// - 6-string polyphony
+/// - Fractional delay for accurate pitch
+/// - Classic KS two-point averaging for natural damping
+/// - Acoustic body resonance model
+/// - Strum support with configurable stagger delay
+pub struct Guitar {
+    strings: Vec<GuitarString>,
+    body: BodyResonance,
+    sample_rate: f32,
+    /// Pending strum notes: (note, velocity, delay_in_samples)
+    strum_queue: Vec<(u8, f32, u32)>,
+    strum_counter: u32,
+}
+
+impl Guitar {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            strings: (0..MAX_VOICES)
+                .map(|_| GuitarString::new(sample_rate))
+                .collect(),
+            body: BodyResonance::new(sample_rate),
+            sample_rate,
+            strum_queue: Vec::new(),
+            strum_counter: 0,
+        }
+    }
+
+    /// Strum a chord: triggers multiple notes with a slight stagger (~10-20ms between strings).
+    pub fn strum(&mut self, notes: &[u8], velocity: f32, stagger_ms: f32) {
+        let stagger_samples = (stagger_ms * self.sample_rate / 1000.0) as u32;
+        for (i, &note) in notes.iter().enumerate() {
+            self.strum_queue.push((note, velocity, i as u32 * stagger_samples));
+        }
+        self.strum_counter = 0;
+    }
+
+    fn find_string_for_note(&self, note: u8) -> Option<usize> {
+        self.strings
+            .iter()
+            .position(|s| s.active && s.note == note)
+    }
+
+    fn find_free_string(&self) -> usize {
+        // Find an inactive string
+        if let Some(idx) = self.strings.iter().position(|s| !s.active) {
+            return idx;
+        }
+        // Steal the oldest string
+        self.strings
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, s)| s.sample_count)
+            .map(|(i, _)| i)
+            .unwrap_or(0)
+    }
+}
+
+impl Instrument for Guitar {
+    fn note_on(&mut self, note: u8, velocity: f32) {
+        let idx = self.find_free_string();
+        let sr = self.sample_rate;
+        self.strings[idx].pluck(note, velocity, sr);
+    }
+
+    fn note_off(&mut self, note: u8) {
+        // Guitar strings ring out naturally, but we can dampen them
+        if let Some(idx) = self.find_string_for_note(note) {
+            self.strings[idx].mute();
+        }
+    }
+
+    fn process(&mut self) -> f32 {
+        // Process strum queue
+        if !self.strum_queue.is_empty() {
+            let sr = self.sample_rate;
+            let counter = self.strum_counter;
+            // Collect notes that should trigger this sample
+            let to_trigger: Vec<(u8, f32)> = self.strum_queue
+                .iter()
+                .filter(|&&(_, _, delay)| delay == counter)
+                .map(|&(note, vel, _)| (note, vel))
+                .collect();
+
+            for (note, vel) in to_trigger {
+                let idx = self.find_free_string();
+                self.strings[idx].pluck(note, vel, sr);
+            }
+
+            self.strum_counter += 1;
+            // Remove triggered notes
+            self.strum_queue.retain(|&(_, _, delay)| delay > self.strum_counter - 1);
+        }
+
+        let mut out = 0.0;
+        for string in &mut self.strings {
+            out += string.process();
+        }
+        // Scale down to prevent clipping with multiple strings
+        let dry = out * 0.3;
+
+        // Apply body resonance for acoustic guitar character
+        let shaped = self.body.process(dry);
+
+        shaped.clamp(-1.0, 1.0)
+    }
+
+    fn name(&self) -> &str {
+        "Guitar"
+    }
+
+    fn set_sample_rate(&mut self, rate: f32) {
+        self.sample_rate = rate;
+        self.body.set_sample_rate(rate);
+    }
+}

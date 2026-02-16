@@ -2,9 +2,20 @@
 name = "bloop"
 version = "0.1.0"
 edition = "2024"
+default-run = "bloop"
 
 [[bin]]
 name = "meterial_impulse"
 
 [dependencies]
-rayon = "1.11.0"
+rayon = "1.11"
+cpal = "0.15"
+ratatui = "0.29"
+crossterm = "0.28"
+winnow = "0.6"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+mp3lame-encoder = "0.2"
+rand = "0.8"
+symphonia = { version = "0.5", features = ["mp3", "isomp4", "aac", "flac", "wav", "pcm"] }
+rustfft = "6.2"

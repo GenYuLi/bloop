@@ -1,0 +1,86 @@
+use crate::sequencer::event::NoteEvent;
+
+/// The type of instrument assigned to this track.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InstrumentType {
+    Guitar,
+    Drums,
+    WaterDrop,
+    Rain,
+    /// A sample-based instrument. Holds the path to the audio file.
+    Sampler(String),
+    /// An imported audio file played back directly (not triggered by notes).
+    AudioFile(String),
+    /// Wind/breeze ambient sound.
+    Wind,
+    /// Raindrop hitting a leaf.
+    LeafDrop,
+    /// Wind through grass.
+    Grass,
+    /// Wind through leaves/bush.
+    Leaves,
+    /// Wind through a large tree.
+    BigTree,
+    /// Wind through a banyan tree (榕樹).
+    Banyan,
+}
+
+impl InstrumentType {
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "guitar" => Some(InstrumentType::Guitar),
+            "drums" => Some(InstrumentType::Drums),
+            "water_drop" | "waterdrop" | "water" => Some(InstrumentType::WaterDrop),
+            "rain" => Some(InstrumentType::Rain),
+            "wind" | "breeze" => Some(InstrumentType::Wind),
+            "leaf_drop" | "leafdrop" | "leaf" => Some(InstrumentType::LeafDrop),
+            "grass" => Some(InstrumentType::Grass),
+            "leaves" | "bush" => Some(InstrumentType::Leaves),
+            "big_tree" | "bigtree" | "tree" => Some(InstrumentType::BigTree),
+            "banyan" | "banyan_tree" => Some(InstrumentType::Banyan),
+            _ => None,
+        }
+    }
+}
+
+/// A single track in a song — holds events for one instrument.
+#[derive(Debug, Clone)]
+pub struct Track {
+    pub name: String,
+    pub instrument: InstrumentType,
+    pub events: Vec<NoteEvent>,
+    pub volume: f32,
+    /// Per-track EQ settings (10 bands, gains in dB).
+    /// None means flat (no EQ applied).
+    pub eq_gains: Option<[f32; 10]>,
+}
+
+impl Track {
+    pub fn new(name: String, instrument: InstrumentType) -> Self {
+        Self {
+            name,
+            instrument,
+            events: Vec::new(),
+            volume: 0.8,
+            eq_gains: None,
+        }
+    }
+
+    pub fn add_event(&mut self, event: NoteEvent) {
+        self.events.push(event);
+    }
+
+    /// Sort events by beat time.
+    pub fn sort_events(&mut self) {
+        self.events
+            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+    }
+
+    /// Get the total duration of this track in beats.
+    pub fn duration_beats(&self) -> f32 {
+        self.events
+            .iter()
+            .map(|e| e.beat + e.duration_beats)
+            .fold(0.0f32, f32::max)
+    }
+}

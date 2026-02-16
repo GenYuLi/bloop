@@ -1,0 +1,241 @@
+use crate::audio::import;
+use crate::dsp::eq::GraphicEq;
+use crate::sequencer::song::Song;
+use crate::sequencer::track::InstrumentType;
+use crate::synth::drums::DrumKit;
+use crate::synth::guitar::Guitar;
+use crate::synth::instrument::Instrument;
+use crate::synth::nature::leaf_drop::LeafDrop;
+use crate::synth::nature::vegetation::Vegetation;
+use crate::synth::nature::wind::Wind;
+use crate::synth::rain::Rain;
+use crate::synth::sampler::Sampler;
+use crate::synth::water_drop::WaterDrop;
+
+/// Plays a Song by advancing through time, triggering instrument events,
+/// and mixing all tracks together. Supports per-track and master EQ.
+pub struct Player {
+    sample_rate: f32,
+    instruments: Vec<Box<dyn Instrument>>,
+    /// For each track, playback state + optional audio file buffer.
+    track_state: Vec<TrackPlayState>,
+    /// Per-track graphic EQ
+    track_eqs: Vec<GraphicEq>,
+    /// Master bus EQ (applied after all tracks are mixed)
+    pub master_eq: GraphicEq,
+    current_sample: u64,
+    total_samples: u64,
+    tempo: f32,
+    track_volumes: Vec<f32>,
+}
+
+struct TrackPlayState {
+    instrument_idx: usize,
+    event_cursor: usize,
+    /// Active notes: (note, off_sample)
+    active_notes: Vec<(u8, u64)>,
+    /// For AudioFile tracks: the imported audio buffer
+    audio_buffer: Option<Vec<f32>>,
+    /// Playback offset in samples for audio file tracks
+    audio_offset: u64,
+}
+
+impl Player {
+    /// Create a player for the given song.
+    pub fn new(song: &Song, sample_rate: f32) -> Self {
+        let mut instruments: Vec<Box<dyn Instrument>> = Vec::new();
+        let mut track_state = Vec::new();
+        let mut track_volumes = Vec::new();
+        let mut track_eqs = Vec::new();
+
+        for track in &song.tracks {
+            let mut audio_buffer = None;
+
+            let inst: Box<dyn Instrument> = match &track.instrument {
+                InstrumentType::Guitar => Box::new(Guitar::new(sample_rate)),
+                InstrumentType::Drums => Box::new(DrumKit::new(sample_rate)),
+                InstrumentType::WaterDrop => Box::new(WaterDrop::new(sample_rate)),
+                InstrumentType::Rain => Box::new(Rain::new(sample_rate)),
+                InstrumentType::Sampler(path) => {
+                    match import::load_audio_file(path) {
+                        Ok(audio_data) => {
+                            let resampled = audio_data.resample(sample_rate as u32);
+                            let mut sampler = Sampler::new(
+                                resampled.samples,
+                                sample_rate,
+                                60, // C4 as root
+                            );
+                            sampler.set_name(format!("Sampler: {}", path));
+                            Box::new(sampler)
+                        }
+                        Err(e) => {
+                            eprintln!("Warning: Failed to load sample '{}': {}", path, e);
+                            Box::new(WaterDrop::new(sample_rate)) // fallback
+                        }
+                    }
+                }
+                InstrumentType::Wind => Box::new(Wind::new(sample_rate)),
+                InstrumentType::LeafDrop => Box::new(LeafDrop::new(sample_rate)),
+                InstrumentType::Grass => Box::new(Vegetation::grass(sample_rate)),
+                InstrumentType::Leaves => Box::new(Vegetation::leaves(sample_rate)),
+                InstrumentType::BigTree => Box::new(Vegetation::big_tree(sample_rate)),
+                InstrumentType::Banyan => Box::new(Vegetation::banyan(sample_rate)),
+                InstrumentType::AudioFile(path) => {
+                    // Load audio file into buffer for direct playback
+                    match import::load_audio_file(path) {
+                        Ok(audio_data) => {
+                            let resampled = audio_data.resample(sample_rate as u32);
+                            audio_buffer = Some(resampled.samples);
+                        }
+                        Err(e) => {
+                            eprintln!("Warning: Failed to load audio '{}': {}", path, e);
+                        }
+                    }
+                    // AudioFile tracks don't use an instrument for synthesis
+                    Box::new(WaterDrop::new(sample_rate)) // placeholder, unused
+                }
+            };
+
+            let inst_idx = instruments.len();
+            instruments.push(inst);
+
+            track_state.push(TrackPlayState {
+                instrument_idx: inst_idx,
+                event_cursor: 0,
+                active_notes: Vec::new(),
+                audio_buffer,
+                audio_offset: 0,
+            });
+
+            // Set up per-track EQ
+            let mut eq = GraphicEq::new(sample_rate);
+            if let Some(gains) = &track.eq_gains {
+                for (i, &g) in gains.iter().enumerate() {
+                    eq.set_band(i, g);
+                }
+            }
+            track_eqs.push(eq);
+            track_volumes.push(track.volume);
+        }
+
+        // Add a small tail for reverb/decay
+        let total_seconds = song.duration_seconds() + 2.0;
+        let total_samples = (total_seconds * sample_rate) as u64;
+
+        Player {
+            sample_rate,
+            instruments,
+            track_state,
+            track_eqs,
+            master_eq: GraphicEq::new(sample_rate),
+            current_sample: 0,
+            total_samples,
+            tempo: song.tempo,
+            track_volumes,
+        }
+    }
+
+    /// Check if playback is finished.
+    pub fn is_done(&self) -> bool {
+        self.current_sample >= self.total_samples
+    }
+
+    /// Get the current playback position in seconds.
+    pub fn position_seconds(&self) -> f32 {
+        self.current_sample as f32 / self.sample_rate
+    }
+
+    /// Generate the next audio sample (mono).
+    pub fn next_sample(&mut self, song: &Song) -> f32 {
+        if self.is_done() {
+            return 0.0;
+        }
+
+        let current_beat =
+            self.current_sample as f32 / self.sample_rate * self.tempo / 60.0;
+
+        let mut mix = 0.0;
+
+        // Process each track
+        for (track_idx, track) in song.tracks.iter().enumerate() {
+            let state = &mut self.track_state[track_idx];
+
+            let track_sample = if let Some(ref buf) = state.audio_buffer {
+                // AudioFile track: direct playback from buffer
+                let idx = state.audio_offset as usize;
+                state.audio_offset += 1;
+                if idx < buf.len() {
+                    buf[idx]
+                } else {
+                    0.0
+                }
+            } else {
+                // Instrument track: trigger events and process
+                // Trigger new events
+                while state.event_cursor < track.events.len() {
+                    let event = &track.events[state.event_cursor];
+                    if event.beat <= current_beat {
+                        self.instruments[state.instrument_idx]
+                            .note_on(event.note, event.velocity);
+
+                        let off_beat = event.beat + event.duration_beats;
+                        let off_sec = off_beat * 60.0 / self.tempo;
+                        let off_sample = (off_sec * self.sample_rate) as u64;
+                        state.active_notes.push((event.note, off_sample));
+
+                        state.event_cursor += 1;
+                    } else {
+                        break;
+                    }
+                }
+
+                // Release finished notes
+                let current_sample = self.current_sample;
+                let inst = &mut self.instruments[state.instrument_idx];
+                state.active_notes.retain(|&(note, off_sample)| {
+                    if current_sample >= off_sample {
+                        inst.note_off(note);
+                        false
+                    } else {
+                        true
+                    }
+                });
+
+                self.instruments[state.instrument_idx].process()
+            };
+
+            // Apply per-track EQ
+            let eq_sample = self.track_eqs[track_idx].process(track_sample);
+
+            // Apply track volume
+            let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
+            mix += eq_sample * volume;
+        }
+
+        self.current_sample += 1;
+
+        // Apply master EQ
+        let mastered = self.master_eq.process(mix);
+
+        // Soft clip to prevent harsh distortion
+        soft_clip(mastered)
+    }
+
+    /// Render the entire song to a buffer.
+    pub fn render_to_buffer(&mut self, song: &Song) -> Vec<f32> {
+        let mut buffer = Vec::with_capacity(self.total_samples as usize);
+        while !self.is_done() {
+            buffer.push(self.next_sample(song));
+        }
+        buffer
+    }
+}
+
+/// Soft clipping using tanh-like function.
+fn soft_clip(x: f32) -> f32 {
+    if x.abs() < 0.5 {
+        x
+    } else {
+        x.signum() * (1.0 - (-2.0 * (x.abs() - 0.5)).exp()) * 0.5 + x.signum() * 0.5
+    }
+}

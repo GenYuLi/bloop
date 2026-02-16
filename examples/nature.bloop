@@ -1,0 +1,28 @@
+@tempo 60
+@time 4/4
+
+# Gentle wind backdrop
+track wind_bg wind {
+    C4:w  C4:w  C4:w  C4:w  |
+    C4:w  C4:w  C4:w  C4:w  |
+}
+
+# Raindrops hitting leaves
+track leaf_drops leaf {
+    E5:q  _:e  G5:e  _:q  C5:q  |
+    _:e  D5:e  _:q  A4:q  _:q  |
+    F5:q  _:e  B4:e  _:q  E5:q  |
+    _:q  G4:q  _:q  C5:q         |
+}
+
+# Grass rustling
+track grass_bg grass {
+    C4:w  C4:w  |
+    C4:w  C4:w  |
+}
+
+# Banyan tree ambient (with aeolian tones at higher velocity)
+track banyan_ambient banyan {
+    C4:w  C4:w  C4:w  C4:w  |
+    C4:w  C4:w  C4:w  C4:w  |
+}

@@ -1,0 +1,26 @@
+/// The core trait for all sound-producing instruments.
+///
+/// Each instrument processes audio one sample at a time and responds
+/// to MIDI-style note on/off messages.
+pub trait Instrument: Send + Sync {
+    /// Trigger a note. `note` is a MIDI note number (0-127), `velocity` is 0.0..1.0.
+    fn note_on(&mut self, note: u8, velocity: f32);
+
+    /// Release a note.
+    fn note_off(&mut self, note: u8);
+
+    /// Generate the next audio sample.
+    fn process(&mut self) -> f32;
+
+    /// The display name of this instrument.
+    fn name(&self) -> &str;
+
+    /// Update the sample rate.
+    fn set_sample_rate(&mut self, rate: f32);
+}
+
+/// Convert a MIDI note number to frequency in Hz.
+/// A4 (MIDI 69) = 440 Hz, equal temperament.
+pub fn midi_to_freq(note: u8) -> f32 {
+    440.0 * 2.0f32.powf((note as f32 - 69.0) / 12.0)
+}

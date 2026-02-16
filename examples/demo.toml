@@ -1,0 +1,14 @@
+tempo = 120.0
+time_signature = "4/4"
+
+[[tracks]]
+name = "melody"
+instrument = "guitar"
+notes = "C4:q E4:q G4:q C5:q | B4:h G4:h |"
+volume = 0.8
+
+[[tracks]]
+name = "beat"
+instrument = "drums"
+pattern = "K _ S _ K _ S _ | H H H H H H H H |"
+volume = 0.7
