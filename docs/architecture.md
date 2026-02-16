@@ -1,7 +1,7 @@
 # Bloop Architecture
 
 A real-time audio synthesis and sequencing system in Rust (edition 2024).
-7,500 lines across 50 source files.
+8,800+ lines across 61 source files.
 
 ---
 
@@ -22,16 +22,19 @@ src/
 │   └── effects.rs                  Distortion, Chorus, Delay, Reverb, EffectChain
 │
 ├── synth/                          Instrument synthesis
-│   ├── instrument.rs               Instrument trait definition
+│   ├── instrument.rs               Instrument trait + ParamDescriptor
 │   ├── voice.rs                    VoiceAllocator (polyphony management)
-│   ├── guitar.rs                   Karplus-Strong (6-voice)
+│   ├── params.rs                   Static parameter descriptors per instrument type
+│   ├── guitar.rs                   Karplus-Strong (6-voice, configurable feedback/brightness)
 │   ├── electric_guitar.rs          Guitar + pickup + cabinet + EffectChain
 │   ├── piano.rs                    Commuted Waveguide (16-voice, 4 registers)
 │   ├── synth_lead.rs               Subtractive synth (dual osc + ADSR + filter)
 │   ├── bowed_string.rs             Waveguide bowed string (8-voice)
 │   ├── sampler.rs                  Sample-based playback
+│   ├── water_drop.rs               Minnaert bubble resonance
+│   ├── rain.rs                     Stochastic Poisson-process rain
 │   ├── drums/                      DrumKit: Kick, Snare, HiHat, Cymbal
-│   └── nature/                     WaterDrop, Rain, Wind, LeafDrop, Vegetation
+│   └── nature/                     Wind, LeafDrop, Vegetation
 │
 ├── sequencer/                      Song/timing management
 │   ├── song.rs                     Song, TimeSignature
@@ -47,8 +50,9 @@ src/
 │   └── import.rs                   Decode WAV/MP3/FLAC (symphonia)
 │
 ├── dsl/                            Domain-specific language
-│   ├── parser.rs                   .bloop file parser
-│   └── config.rs                   TOML config loader
+│   ├── parser.rs                   .bloop file parser (with @param support)
+│   ├── config.rs                   TOML config loader (with [tracks.params])
+│   └── preset.rs                   Preset serialization helpers (TOML export)
 │
 ├── analysis/                       Audio analysis
 │   ├── spectrum.rs                 FFT spectral analysis
@@ -56,9 +60,9 @@ src/
 │   └── convolution.rs             Offline convolution
 │
 └── tui/                            Terminal user interface
-    ├── app.rs                      App state machine
-    ├── input.rs                    Keyboard event handling
-    └── views/                      PianoRoll, Timeline, Mixer, InstrumentPanel
+    ├── app.rs                      App state machine (5 modes incl. Help)
+    ├── input.rs                    Keyboard event handling + param editing
+    └── views/                      PianoRoll, Timeline, Mixer, InstrumentPanel, Help
 ```
 
 ---
@@ -72,11 +76,34 @@ pub trait Instrument: Send + Sync {
     fn process(&mut self) -> f32;       // Generate ONE sample
     fn name(&self) -> &str;
     fn set_sample_rate(&mut self, rate: f32);
+
+    // Parameter system (default implementations provided)
+    fn params(&self) -> Vec<ParamDescriptor> { vec![] }
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String>;
+    fn get_param(&self, id: &str) -> Option<f32> { None }
 }
 ```
 
-All 11 instrument types implement this trait. The Player holds them as
+All instrument types implement this trait. The Player holds them as
 `Vec<Box<dyn Instrument>>` and calls `process()` once per sample per track.
+
+### `ParamDescriptor`
+
+Each instrument exposes its tunable parameters via `params()`:
+
+```rust
+pub struct ParamDescriptor {
+    pub id: &'static str,      // Machine-readable key (e.g. "feedback")
+    pub name: &'static str,    // Display name (e.g. "Feedback")
+    pub min: f32, pub max: f32,
+    pub default: f32, pub value: f32,
+    pub unit: &'static str,    // e.g. "Hz", "ms", "" for dimensionless
+    pub step: f32,             // UI increment step size
+}
+```
+
+Parameters can be set per-track via `Track.instrument_params: HashMap<String, f32>`,
+in `.bloop` files via `@param key value`, or in TOML via `[tracks.params]`.
 
 ---
 
@@ -87,7 +114,8 @@ Song (tracks + events + tempo)
   │
   ▼
 Player::new(song)
-  ├── Create Box<dyn Instrument> per track
+  ├── create_instrument(type, sample_rate) per track
+  ├── Apply track.instrument_params via set_param()
   ├── Create GraphicEq per track
   └── Create master GraphicEq
 
@@ -363,16 +391,35 @@ Found in: Wind, Rain, Vegetation.
 @tempo 120
 @time 4/4
 
-track melody synth {
-  C4 0 1 0.8
-  E4 1 0.5 0.7
-  G4 1.5 0.5 0.6
+track melody guitar {
+  @param feedback 0.9998
+  @param brightness 0.7
+  C4:q D4:q E4:q G4:q |
 }
 
-track bass bass {
-  C2 0 4 0.9
+track beat drums {
+  K _ S _ K _ S _ | H H H H
 }
 ```
 
 Directives: `@tempo <BPM>`, `@time <N/D>`.
-Tracks: `track <name> <instrument> { <note> <beat> <duration> <velocity> }`.
+Tracks: `track <name> <instrument> { ... }`.
+Melodic notes: `<note>:<duration>` (e.g. `C4:q`, `E4:h`). Rests: `_:q`.
+Drum events: `K`(kick) `S`(snare) `H`(hihat) `O`(open hihat) `C`(cymbal) `_`(rest).
+Per-track parameters: `@param <key> <value>` inside track block.
+
+### TOML Format with Parameters
+
+```toml
+tempo = 120
+time_signature = "4/4"
+
+[[tracks]]
+name = "lead"
+instrument = "guitar"
+volume = 0.8
+
+[tracks.params]
+feedback = 0.9998
+brightness = 0.7
+```

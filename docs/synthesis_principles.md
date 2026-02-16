@@ -103,7 +103,7 @@ a plucked-string sound.
                          │  LP filter│
                          └─────┬─────┘
                                │
-                          feedback × 0.999
+                          feedback × 0.9997
 
 ```
 
@@ -115,11 +115,21 @@ a plucked-string sound.
 - **Body resonance** — 3 bandpass filters (100 Hz, 250 Hz, 450 Hz)
   model the acoustic guitar body cavity
 - **6-voice polyphony** with voice stealing
+- **Configurable KS blend** — asymmetric two-point average (0.55/0.45 default)
+  gives slightly brighter tone than standard 0.5/0.5
 
-**Key parameters**:
-- Damping coefficient: 0.05-0.20 (scales with pitch)
+**Key parameters** (all editable via the parameter system):
+
+| Parameter | Default | Range | Description |
+|-----------|---------|-------|-------------|
+| `output_gain` | 0.5 | 0.1-1.0 | Output volume scaling |
+| `feedback` | 0.9997 | 0.990-0.9999 | String energy retention per sample |
+| `brightness` | 0.5 | 0.0-1.0 | Excitation spectral brightness |
+| `body_mix` | 1.0 | 0.0-1.0 | 1.0=acoustic body, 0.0=dry strings (electric) |
+
+- Damping coefficient: 0.02-0.08 (scales with pitch — lower = longer sustain)
 - Pluck position: 0.14 (1/7 of string length)
-- Feedback: 0.999 (slow energy loss)
+- Deactivation: sample_count > 4000 && amplitude < 0.00001
 
 ---
 
@@ -150,14 +160,14 @@ making polyphony practical.
 
 ```
 noise burst ──► hammer LP ──► soundboard BP×3 ──► delay line
-                (velocity)    (80/200/500 Hz)        │
-                                                     │ read
+                (velocity     (80/200/500 Hz)        │
+                 × brightness)                       │ read
                                                      ▼
                                           dispersion allpass
                                                      │
                                               loss filter (OnePole)
                                                      │
-                                              feedback × 0.9995
+                                              feedback × 0.99985
 ```
 
 ### Multi-string unison & beating
@@ -179,15 +189,30 @@ that gives the piano its singing quality.
 | Parameter | Bass | Tenor | Mid | Treble |
 |-----------|------|-------|-----|--------|
 | Dispersion (allpass a) | -0.70 | -0.50 | -0.30 | -0.10 |
-| Loss coefficient | 0.02 | 0.05 | 0.07 | 0.12 |
+| Loss coefficient | 0.005 | 0.012 | 0.020 | 0.045 |
 | Hammer cutoff (pp-ff) | 500-1500 Hz | 1000-2500 Hz | 1500-3500 Hz | 2000-5000 Hz |
 | Excitation duration | 5 ms | 4 ms | 3 ms | 2 ms |
+| Soundboard weights | 0.35/0.30/0.20/0.55 direct | (same) | (same) | (same) |
 
 - **Dispersion**: thick bass strings have high stiffness → large inharmonicity.
   Thin treble strings are nearly ideal → low inharmonicity.
-- **Loss**: bass strings sustain for 20+ seconds; treble strings die in 1-2 seconds.
+- **Loss**: reduced coefficients for longer sustain; bass strings sustain for 20+ seconds.
 - **Hammer hardness**: fortissimo (high velocity) raises the cutoff → brighter,
   more harmonic-rich tone. Pianissimo lowers it → mellow, fewer harmonics.
+- **Brightness**: a global brightness control (0=mellow, 1=bright) scales the
+  hammer cutoff by 0.5x to 1.5x, affecting the tonal colour independently
+  of velocity.
+
+**Editable parameters**:
+
+| Parameter | Default | Range | Description |
+|-----------|---------|-------|-------------|
+| `output_gain` | 0.40 | 0.1-1.0 | Output volume scaling |
+| `brightness` | 0.5 | 0.0-1.0 | Hammer cutoff multiplier |
+
+- String normalization: `/ sqrt(count)` preserves more energy than linear division
+- Feedback per sample: 0.99985 (string energy retention)
+- Deactivation: sample_count > 8000 && amplitude < 0.000005
 
 ### Damper & sustain
 
@@ -589,11 +614,19 @@ trait Instrument: Send + Sync {
     fn process(&mut self) -> f32;
     fn name(&self) -> &str;
     fn set_sample_rate(&mut self, rate: f32);
-    fn process_block(&mut self, output: &mut [f32]) {
-        for sample in output.iter_mut() { *sample = self.process(); }
-    }
+    fn process_block(&mut self, output: &mut [f32]) { /* default: per-sample */ }
+
+    // Parameter system (default impls return empty/error)
+    fn params(&self) -> Vec<ParamDescriptor>;
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String>;
+    fn get_param(&self, id: &str) -> Option<f32>;
 }
 ```
+
+The parameter system allows runtime tweaking of instrument internals.
+`ParamDescriptor` exposes id, name, range, default, step, and unit for each
+parameter. The TUI InstrumentPanel reads these descriptors to build an
+editable parameter list with progress bars and live preview.
 
 The `Player` supports both sample-by-sample (`next_sample()` for TUI/real-time)
 and block-based (`render_block()` with BLOCK_SIZE=64 for offline rendering).

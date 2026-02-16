@@ -1,7 +1,7 @@
 # Bloop 架構文件
 
 即時音訊合成與編曲系統，使用 Rust (edition 2024) 撰寫。
-7,500 行程式碼，50 個原始碼檔案。
+8,800+ 行程式碼，61 個原始碼檔案。
 
 ---
 
@@ -22,16 +22,19 @@ src/
 │   └── effects.rs                  Distortion, Chorus, Delay, Reverb, EffectChain
 │
 ├── synth/                          樂器合成
-│   ├── instrument.rs               Instrument trait 定義
+│   ├── instrument.rs               Instrument trait + ParamDescriptor 定義
 │   ├── voice.rs                    VoiceAllocator（多聲部管理）
-│   ├── guitar.rs                   Karplus-Strong（6 聲部）
-│   ├── electric_guitar.rs          Guitar + 拾音器 + 音箱 + EffectChain
-│   ├── piano.rs                    Commuted Waveguide（16 聲部，4 音域）
-│   ├── synth_lead.rs               減法合成（雙振盪器 + ADSR + 濾波器）
+│   ├── params.rs                   靜態參數描述（default_params()）
+│   ├── guitar.rs                   Karplus-Strong（6 聲部，可調 feedback/brightness）
+│   ├── electric_guitar.rs          Guitar + 拾音器 + 音箱 + EffectChain + 參數委託
+│   ├── piano.rs                    Commuted Waveguide（16 聲部，4 音域，含 brightness）
+│   ├── synth_lead.rs               減法合成（雙振盪器 + ADSR + 7 個參數）
 │   ├── bowed_string.rs             波導弓弦（8 聲部）
 │   ├── sampler.rs                  取樣播放
+│   ├── water_drop.rs               水滴（Minnaert 共振）
+│   ├── rain.rs                     雨聲（Poisson 過程）
 │   ├── drums/                      鼓組：Kick, Snare, HiHat, Cymbal
-│   └── nature/                     自然音效：WaterDrop, Rain, Wind, LeafDrop, Vegetation
+│   └── nature/                     自然音效：Wind, LeafDrop, Vegetation
 │
 ├── sequencer/                      曲序/計時管理
 │   ├── song.rs                     Song, TimeSignature
@@ -47,8 +50,9 @@ src/
 │   └── import.rs                   解碼 WAV/MP3/FLAC（symphonia）
 │
 ├── dsl/                            領域特定語言
-│   ├── parser.rs                   .bloop 檔案解析器
-│   └── config.rs                   TOML 設定載入器
+│   ├── parser.rs                   .bloop 檔案解析器（含 @param 指令）
+│   ├── config.rs                   TOML 設定載入器（含 [tracks.params]）
+│   └── preset.rs                   Preset 序列化工具
 │
 ├── analysis/                       音訊分析
 │   ├── spectrum.rs                 FFT 頻譜分析
@@ -56,9 +60,9 @@ src/
 │   └── convolution.rs              離線卷積
 │
 └── tui/                            終端使用者介面
-    ├── app.rs                      App 狀態機
-    ├── input.rs                    鍵盤事件處理
-    └── views/                      PianoRoll, Timeline, Mixer, InstrumentPanel
+    ├── app.rs                      App 狀態機（5 模式含 Help）
+    ├── input.rs                    鍵盤事件 + 參數編輯 + 預覽 + 儲存
+    └── views/                      PianoRoll, Timeline, Mixer, InstrumentPanel, Help
 ```
 
 ---
@@ -72,11 +76,27 @@ pub trait Instrument: Send + Sync {
     fn process(&mut self) -> f32;       // 產生一個 sample
     fn name(&self) -> &str;
     fn set_sample_rate(&mut self, rate: f32);
+
+    // 參數系統（提供預設實作）
+    fn params(&self) -> Vec<ParamDescriptor>;
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String>;
+    fn get_param(&self, id: &str) -> Option<f32>;
 }
 ```
 
-所有 11 種樂器類型都實作此 trait。Player 以 `Vec<Box<dyn Instrument>>`
+所有樂器類型都實作此 trait。Player 以 `Vec<Box<dyn Instrument>>`
 持有它們，每個 sample 對每個 track 呼叫一次 `process()`。
+
+### 參數系統
+
+`ParamDescriptor` 描述每個可編輯參數（id, 名稱, 範圍, 預設值, 步進, 單位）。
+參數可透過以下方式設定：
+- **TUI**：Instrument Panel（按 `4`）中即時編輯
+- **.bloop DSL**：`@param key value` 指令
+- **TOML**：`[tracks.params]` 區段
+- **Track struct**：`instrument_params: HashMap<String, f32>`
+
+Player 在建構樂器時自動套用 `track.instrument_params` 中的參數覆寫。
 
 ---
 
@@ -87,7 +107,8 @@ Song（軌道 + 事件 + 速度）
   │
   ▼
 Player::new(song)
-  ├── 每個 track 建立一個 Box<dyn Instrument>
+  ├── create_instrument(type, sample_rate) 建立樂器
+  ├── 套用 track.instrument_params（set_param）
   ├── 每個 track 建立一個 GraphicEq
   └── 建立 master GraphicEq
 
@@ -107,8 +128,9 @@ Player::next_sample(song)        ← 每秒呼叫 44,100 次
   └── soft_clip(mix) → 輸出
 ```
 
-**關鍵特性**：目前一切都是**逐樣本處理**。每次 `process()` 呼叫
-恰好產生一個 `f32`。沒有 block-based 路徑。
+**關鍵特性**：核心為**逐樣本處理**。每次 `process()` 呼叫
+恰好產生一個 `f32`。Player 也支援 `render_block()`（BLOCK_SIZE=64）
+以減少 vtable 開銷。
 
 ---
 
@@ -193,16 +215,32 @@ SynthLead 用振盪器，WaterDrop 用正弦掃頻，BowedString 靠摩擦自持
 @tempo 120
 @time 4/4
 
-track melody synth {
-  C4 0 1 0.8
-  E4 1 0.5 0.7
-  G4 1.5 0.5 0.6
+track melody guitar {
+  @param feedback 0.9998
+  @param brightness 0.7
+  C4:q D4:q E4:q G4:q |
+  E4:h G4:h |
 }
 
-track bass bass {
-  C2 0 4 0.9
+track beat drums {
+  K _ S _ K _ S _ | H H H H
 }
 ```
 
 指令：`@tempo <BPM>`, `@time <N/D>`。
-軌道：`track <名稱> <樂器> { <音符> <拍點> <持續> <力度> }`。
+軌道：`track <名稱> <樂器> { ... }`。
+旋律音符：`<音名>:<時值>`（如 `C4:q`=四分音符, `E4:h`=二分）。休止：`_:q`。
+鼓組：`K`(大鼓) `S`(小鼓) `H`(踩鈸) `O`(開踩鈸) `C`(銅鈸) `_`(休止)。
+每軌參數：`@param <key> <value>`（在 track 區塊內）。
+
+### TOML 參數支援
+
+```toml
+[[tracks]]
+name = "lead"
+instrument = "guitar"
+
+[tracks.params]
+feedback = 0.9998
+brightness = 0.7
+```
