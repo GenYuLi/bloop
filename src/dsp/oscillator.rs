@@ -73,3 +73,48 @@ impl Oscillator {
         value
     }
 }
+
+/// Reusable phase accumulator for sinusoidal oscillators.
+///
+/// Replaces the common pattern of manual phase tracking:
+/// ```text
+/// phase += 2π * freq * dt;
+/// if phase > 2π { phase -= 2π; }
+/// output = phase.sin();
+/// ```
+///
+/// Used across drum synths, nature sounds, and water drops.
+#[derive(Debug, Clone, Copy)]
+pub struct PhaseAccumulator {
+    phase: f32,
+    sample_rate: f32,
+}
+
+impl PhaseAccumulator {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            phase: 0.0,
+            sample_rate,
+        }
+    }
+
+    /// Reset phase to zero.
+    #[inline]
+    pub fn reset(&mut self) {
+        self.phase = 0.0;
+    }
+
+    /// Advance phase by one sample at `freq` Hz and return sin(phase).
+    #[inline]
+    pub fn tick(&mut self, freq: f32) -> f32 {
+        self.phase += 2.0 * PI * freq / self.sample_rate;
+        if self.phase > 2.0 * PI {
+            self.phase -= 2.0 * PI;
+        }
+        self.phase.sin()
+    }
+
+    pub fn set_sample_rate(&mut self, rate: f32) {
+        self.sample_rate = rate;
+    }
+}

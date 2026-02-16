@@ -1,8 +1,7 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::noise::NoiseGen;
+use crate::dsp::oscillator::PhaseAccumulator;
 
 /// Number of inharmonic metallic partials for the hi-hat.
 const NUM_METALLIC_MODES: usize = 6;
@@ -22,7 +21,7 @@ pub struct HiHat {
     bp_filter: BiquadFilter,
     hp_filter: BiquadFilter,
     // Metallic component: inharmonic oscillator phases
-    metal_phases: [f32; NUM_METALLIC_MODES],
+    metal_phases: [PhaseAccumulator; NUM_METALLIC_MODES],
     metal_decay: ExpDecay,
 }
 
@@ -42,7 +41,7 @@ impl HiHat {
             noise: NoiseGen::new(3),
             bp_filter: BiquadFilter::new(FilterType::BandPass, 8000.0, 1.5, sample_rate),
             hp_filter: BiquadFilter::new(FilterType::HighPass, 6000.0, 0.707, sample_rate),
-            metal_phases: [0.0; NUM_METALLIC_MODES],
+            metal_phases: [PhaseAccumulator::new(sample_rate); NUM_METALLIC_MODES],
             metal_decay: ExpDecay::new(60.0, sample_rate),
         }
     }
@@ -50,7 +49,7 @@ impl HiHat {
     pub fn trigger(&mut self, velocity: f32, open: bool) {
         self.active = true;
         self.velocity = velocity;
-        self.metal_phases = [0.0; NUM_METALLIC_MODES];
+        for pa in &mut self.metal_phases { pa.reset(); }
         // Closed hi-hat decays fast, open decays slowly
         let decay_rate = if open { 8.0 } else { 60.0 };
         let metal_decay_rate = if open { 6.0 } else { 50.0 };
@@ -73,19 +72,13 @@ impl HiHat {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
-
         // Metallic component: sum of inharmonic square-wave-like oscillators
         let metal_env = self.metal_decay.next_sample();
         let mut metallic = 0.0;
         for i in 0..NUM_METALLIC_MODES {
             let freq = METAL_BASE_FREQ * METAL_RATIOS[i];
-            self.metal_phases[i] += 2.0 * PI * freq * dt;
-            if self.metal_phases[i] > 2.0 * PI {
-                self.metal_phases[i] -= 2.0 * PI;
-            }
             // Use a squared sine for a more metallic, clangorous timbre
-            let osc = self.metal_phases[i].sin();
+            let osc = self.metal_phases[i].tick(freq);
             metallic += osc * osc.signum() * METAL_GAINS[i];
         }
         metallic *= metal_env * 0.2;

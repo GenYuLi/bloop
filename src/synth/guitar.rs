@@ -155,6 +155,9 @@ pub struct Guitar {
     /// Pending strum notes: (note, velocity, delay_in_samples)
     strum_queue: Vec<(u8, f32, u32)>,
     strum_counter: u32,
+    /// Body resonance mix: 1.0 = full acoustic body, 0.0 = dry string only.
+    /// Set to 0.0 for electric guitar (solid body).
+    pub body_mix: f32,
 }
 
 impl Guitar {
@@ -167,6 +170,7 @@ impl Guitar {
             sample_rate,
             strum_queue: Vec::new(),
             strum_counter: 0,
+            body_mix: 1.0,
         }
     }
 
@@ -244,7 +248,13 @@ impl Instrument for Guitar {
         let dry = out * 0.3;
 
         // Apply body resonance for acoustic guitar character
-        let shaped = self.body.process(dry);
+        // body_mix=1.0: full acoustic body, body_mix=0.0: dry only (electric)
+        let shaped = if self.body_mix > 0.001 {
+            let body_out = self.body.process(dry);
+            dry * (1.0 - self.body_mix) + body_out * self.body_mix
+        } else {
+            dry
+        };
 
         shaped.clamp(-1.0, 1.0)
     }

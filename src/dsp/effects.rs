@@ -90,7 +90,6 @@ pub struct Delay {
     pub feedback: f32,
     pub mix: f32,
     delay_line: DelayLine,
-    sample_rate: f32,
 }
 
 impl Delay {
@@ -104,7 +103,6 @@ impl Delay {
             feedback: feedback.clamp(0.0, 0.95),
             mix,
             delay_line: DelayLine::new(delay_samples.max(1)),
-            sample_rate,
         }
     }
 

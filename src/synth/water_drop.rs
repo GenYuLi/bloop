@@ -1,8 +1,7 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::filter::BiquadFilter;
 use crate::dsp::filter::FilterType;
+use crate::dsp::oscillator::PhaseAccumulator;
 use crate::synth::instrument::{midi_to_freq, Instrument};
 
 /// Water drop synthesizer — enhanced version of the original bloop.
@@ -22,7 +21,7 @@ struct DropVoice {
     duration: f32,
     time: f32,
     amplitude: f32,
-    phase: f32,
+    phase: PhaseAccumulator,
     decay: ExpDecay,
     filter: BiquadFilter,
     active: bool,
@@ -48,17 +47,19 @@ impl WaterDrop {
     }
 
     fn spawn_drop_inner(&mut self, base_freq: f32, velocity: f32, with_secondary: bool) {
-        let duration = 0.05 + 0.15 * (1.0 - base_freq / 4000.0).max(0.0);
-        let freq_start = base_freq * 0.6;
+        let duration = 0.03 + 0.10 * (1.0 - base_freq / 4000.0).max(0.0);
+        let freq_start = base_freq * 0.7;
         let freq_end = base_freq;
 
-        let mut decay = ExpDecay::new(15.0 + 10.0 * (1.0 - velocity), self.sample_rate);
+        // Faster decay for a sharper, less sustained "plink"
+        let mut decay = ExpDecay::new(25.0 + 15.0 * (1.0 - velocity), self.sample_rate);
         decay.trigger();
 
+        // Lower Q for broader, less ringy resonance — real drops are brief
         let filter = BiquadFilter::new(
             FilterType::BandPass,
             base_freq,
-            3.0,  // Reduced Q for a more natural, less ringy resonance
+            1.5,
             self.sample_rate,
         );
 
@@ -68,15 +69,14 @@ impl WaterDrop {
             duration,
             time: 0.0,
             amplitude: velocity,
-            phase: 0.0,
+            phase: PhaseAccumulator::new(self.sample_rate),
             decay,
             filter,
             active: true,
             spawned_secondary: !with_secondary,
-            // Secondary ripple arrives 40-80ms after primary (bounce-back)
-            secondary_time: duration * 0.8 + 0.04,
-            secondary_freq: base_freq * 1.3, // Higher frequency, smaller bubble
-            secondary_amp: velocity * 0.25,  // Much quieter
+            secondary_time: duration * 0.6 + 0.02,
+            secondary_freq: base_freq * 1.5, // Higher freq, smaller secondary bubble
+            secondary_amp: velocity * 0.15,  // Even quieter
         });
     }
 }
@@ -92,6 +92,7 @@ impl Instrument for WaterDrop {
     }
 
     fn process(&mut self) -> f32 {
+        let dt = 1.0 / self.sample_rate;
         let mut out = 0.0;
         let mut new_drops: Vec<(f32, f32)> = Vec::new();
 
@@ -117,15 +118,8 @@ impl Instrument for WaterDrop {
             let freq =
                 drop.freq_start + (drop.freq_end - drop.freq_start) * progress * progress;
 
-            // Phase accumulation for clean frequency sweeps
-            let dt = 1.0 / self.sample_rate;
-            drop.phase += 2.0 * PI * freq * dt;
-            if drop.phase > 2.0 * PI {
-                drop.phase -= 2.0 * PI;
-            }
-
             // Oscillator using accumulated phase
-            let signal = drop.phase.sin();
+            let signal = drop.phase.tick(freq);
 
             // Apply envelope
             let env = drop.decay.next_sample();

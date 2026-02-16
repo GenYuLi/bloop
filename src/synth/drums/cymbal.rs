@@ -1,8 +1,7 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::noise::NoiseGen;
+use crate::dsp::oscillator::PhaseAccumulator;
 
 const NUM_MODES: usize = 6;
 
@@ -17,7 +16,7 @@ pub struct Cymbal {
     active: bool,
     velocity: f32,
     // Phase accumulators for each mode
-    phases: [f32; NUM_MODES],
+    phases: [PhaseAccumulator; NUM_MODES],
     mode_decays: [ExpDecay; NUM_MODES],
     shimmer_decay: ExpDecay,
     noise: NoiseGen,
@@ -37,7 +36,7 @@ impl Cymbal {
             sample_rate,
             active: false,
             velocity: 0.0,
-            phases: [0.0; NUM_MODES],
+            phases: [PhaseAccumulator::new(sample_rate); NUM_MODES],
             mode_decays: std::array::from_fn(|i| ExpDecay::new(MODE_DECAY_RATES[i], sample_rate)),
             shimmer_decay: ExpDecay::new(50.0, sample_rate),
             noise: NoiseGen::new(4),
@@ -48,7 +47,7 @@ impl Cymbal {
     pub fn trigger(&mut self, velocity: f32) {
         self.active = true;
         self.velocity = velocity;
-        self.phases = [0.0; NUM_MODES];
+        for pa in &mut self.phases { pa.reset(); }
         for (i, decay) in self.mode_decays.iter_mut().enumerate() {
             *decay = ExpDecay::new(MODE_DECAY_RATES[i], self.sample_rate);
             decay.trigger();
@@ -68,8 +67,6 @@ impl Cymbal {
             return 0.0;
         }
 
-        let dt = 1.0 / self.sample_rate;
-
         // Inharmonic modal synthesis with per-mode envelopes
         let mut modal_sum = 0.0;
         let mut any_mode_active = false;
@@ -80,11 +77,7 @@ impl Cymbal {
                 any_mode_active = true;
             }
             let freq = BASE_FREQ * MODE_RATIOS[i];
-            self.phases[i] += 2.0 * PI * freq * dt;
-            if self.phases[i] > 2.0 * PI {
-                self.phases[i] -= 2.0 * PI;
-            }
-            modal_sum += self.phases[i].sin() * MODE_GAINS[i] * env;
+            modal_sum += self.phases[i].tick(freq) * MODE_GAINS[i] * env;
         }
         modal_sum /= 3.0; // normalize
 

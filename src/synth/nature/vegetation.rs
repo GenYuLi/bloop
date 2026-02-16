@@ -2,6 +2,7 @@ use std::f32::consts::PI;
 
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::noise::{NoiseGen, PinkNoise};
+use crate::dsp::oscillator::PhaseAccumulator;
 use crate::synth::instrument::Instrument;
 
 /// Type of vegetation, which determines the acoustic character of wind interaction.
@@ -52,7 +53,7 @@ pub struct Vegetation {
     flutter_current: f32,
 
     // For Banyan: aerial root whistling
-    whistle_phases: [f32; 3],
+    whistle_phases: [PhaseAccumulator; 3],
     whistle_freqs: [f32; 3],
 
     // Gust envelope
@@ -83,7 +84,7 @@ impl Vegetation {
             flutter_target: 0.5,
             flutter_current: 0.5,
             // Banyan aerial root whistling: three slightly different resonant frequencies
-            whistle_phases: [0.0; 3],
+            whistle_phases: [PhaseAccumulator::new(sample_rate); 3],
             whistle_freqs: [780.0, 1150.0, 1620.0], // Aeolian tone frequencies
             gust_phase: 0.0,
             gust_speed: 0.1,
@@ -192,12 +193,8 @@ impl Instrument for Vegetation {
             for i in 0..3 {
                 // Aeolian tone: frequency proportional to wind speed
                 let freq = self.whistle_freqs[i] * (0.5 + self.intensity);
-                self.whistle_phases[i] += 2.0 * PI * freq * dt;
-                if self.whistle_phases[i] > 2.0 * PI {
-                    self.whistle_phases[i] -= 2.0 * PI;
-                }
                 let gains = [0.05, 0.03, 0.02];
-                whistle += self.whistle_phases[i].sin() * gains[i];
+                whistle += self.whistle_phases[i].tick(freq) * gains[i];
             }
 
             // Whistle is intermittent — modulated by flutter

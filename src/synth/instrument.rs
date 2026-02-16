@@ -17,6 +17,14 @@ pub trait Instrument: Send + Sync {
 
     /// Update the sample rate.
     fn set_sample_rate(&mut self, rate: f32);
+
+    /// Process a block of samples. Default calls process() N times.
+    /// Instruments can override this for SIMD-friendly batch processing.
+    fn process_block(&mut self, output: &mut [f32]) {
+        for sample in output.iter_mut() {
+            *sample = self.process();
+        }
+    }
 }
 
 /// Convert a MIDI note number to frequency in Hz.

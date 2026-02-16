@@ -172,9 +172,10 @@ impl<'a> Widget for InstrumentPanelView<'a> {
                 Line::from("  Filter: LP 8kHz"),
             ],
             InstrumentType::ElectricGuitar => vec![
-                Line::from("  Model: Karplus-Strong + Pickup"),
-                Line::from("  Pickup: Peaking 2.5kHz +6dB"),
-                Line::from("  FX: Distortion (8) + Delay + Reverb"),
+                Line::from("  Model: KS (no body) + Pickup + Cab"),
+                Line::from("  Pickup: Peaking 2.5kHz +8dB"),
+                Line::from("  Cabinet: LP 5kHz rolloff"),
+                Line::from("  FX: Dist (6) + Delay 350ms + Reverb"),
             ],
             InstrumentType::Violin => vec![
                 Line::from("  Model: Waveguide bowed string"),

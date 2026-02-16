@@ -1,37 +1,40 @@
 use std::f32::consts::PI;
 
-use crate::dsp::filter::{BiquadFilter, FilterType};
+use crate::dsp::filter::{BiquadFilter, FilterType, OnePole};
 use crate::dsp::noise::{NoiseGen, PinkNoise};
 use crate::synth::instrument::Instrument;
 
 /// Wind/breeze synthesizer using turbulent flow modeling.
 ///
-/// The physics:
-/// - Wind noise comes from turbulent airflow (Kolmogorov spectrum)
-/// - Low wind speed: dominated by low frequencies, soft whoosh
-/// - High wind speed: broader spectrum, more high-frequency hiss
-/// - Gusts are modeled as slow amplitude + spectral modulation
-///
-/// The `intensity` parameter maps to wind speed:
-/// 0.0 = still air, 0.3 = gentle breeze, 0.6 = moderate wind, 1.0 = strong wind
+/// Key improvements for natural sound:
+/// - Multiple pink noise sources for decorrelation (avoids "static" quality)
+/// - Smooth spectral shaping with gentle filter slopes
+/// - Slow, organic gust modulation with multiple overlapping LFOs
+/// - Intensity controls both spectral content and amplitude naturally
 pub struct Wind {
     sample_rate: f32,
     intensity: f32,
 
-    // Noise sources
-    pink: PinkNoise,
+    // Two decorrelated pink noise sources for richer texture
+    pink1: PinkNoise,
+    pink2: PinkNoise,
     white_rng: NoiseGen,
 
-    // Spectral shaping filters
-    lp_filter: BiquadFilter,    // Cuts harsh highs at low wind speeds
-    bp_filter: BiquadFilter,    // Emphasizes the "whoosh" band
-    hp_filter: BiquadFilter,    // Adds hiss at high wind speeds
+    // Spectral shaping: gentler slopes for natural sound
+    lp_main: BiquadFilter,     // Main shape: controls overall brightness
+    bp_whoosh: BiquadFilter,   // "Whoosh" body: mid-frequency presence
+    hp_hiss: BiquadFilter,     // High-frequency hiss layer
+    smoothing: OnePole,        // Smooth out harsh transients
 
-    // Gust modulation
-    gust_phase: f32,
+    // Multi-rate gust modulation for organic feel
+    gust_phase_slow: f32,      // ~0.08 Hz — major swells
+    gust_phase_med: f32,       // ~0.25 Hz — medium gusts
+    gust_phase_fast: f32,      // ~0.7 Hz — micro turbulence
     gust_rng: NoiseGen,
-    gust_freq: f32,             // How fast gusts come and go
-    gust_depth: f32,            // How much volume variation
+
+    // Intensity smoothing to avoid clicks
+    target_intensity: f32,
+    smooth_intensity: f32,
 }
 
 impl Wind {
@@ -39,69 +42,97 @@ impl Wind {
         Self {
             sample_rate,
             intensity: 0.3,
-            pink: PinkNoise::new(77),
+            pink1: PinkNoise::new(77),
+            pink2: PinkNoise::new(203),
             white_rng: NoiseGen::new(88),
-            lp_filter: BiquadFilter::new(FilterType::LowPass, 800.0, 0.5, sample_rate),
-            bp_filter: BiquadFilter::new(FilterType::BandPass, 400.0, 0.3, sample_rate),
-            hp_filter: BiquadFilter::new(FilterType::HighPass, 2000.0, 0.5, sample_rate),
-            gust_phase: 0.0,
+            lp_main: BiquadFilter::new(FilterType::LowPass, 1200.0, 0.707, sample_rate),
+            bp_whoosh: BiquadFilter::new(FilterType::BandPass, 500.0, 0.5, sample_rate),
+            hp_hiss: BiquadFilter::new(FilterType::HighPass, 3000.0, 0.5, sample_rate),
+            smoothing: OnePole::new(0.3),
+            gust_phase_slow: 0.0,
+            gust_phase_med: 0.3,
+            gust_phase_fast: 0.7,
             gust_rng: NoiseGen::new(99),
-            gust_freq: 0.15,   // ~one gust every 6-7 seconds
-            gust_depth: 0.4,
+            target_intensity: 0.3,
+            smooth_intensity: 0.0,
         }
     }
 
     fn update_filters_for_intensity(&mut self) {
-        // Higher wind → higher LP cutoff (more high frequencies)
-        let lp_cutoff = 400.0 + 3000.0 * self.intensity;
-        self.lp_filter.set_params(lp_cutoff, 0.5, self.sample_rate);
+        let i = self.smooth_intensity;
+        // LP cutoff rises with wind speed: 600 Hz (still) → 6000 Hz (strong)
+        let lp_cutoff = 600.0 + 5400.0 * i;
+        self.lp_main.set_params(lp_cutoff, 0.707, self.sample_rate);
 
-        // Whoosh band moves up with wind speed
-        let bp_center = 200.0 + 600.0 * self.intensity;
-        self.bp_filter.set_params(bp_center, 0.4, self.sample_rate);
+        // Whoosh band center rises: 300 Hz (breeze) → 1200 Hz (strong)
+        let bp_center = 300.0 + 900.0 * i;
+        self.bp_whoosh.set_params(bp_center, 0.5, self.sample_rate);
     }
 }
 
 impl Instrument for Wind {
     fn note_on(&mut self, _note: u8, velocity: f32) {
-        self.intensity = velocity.clamp(0.0, 1.0);
-        self.update_filters_for_intensity();
+        self.target_intensity = velocity.clamp(0.0, 1.0);
+        self.intensity = self.target_intensity;
     }
 
     fn note_off(&mut self, _note: u8) {
+        self.target_intensity = 0.0;
         self.intensity = 0.0;
     }
 
     fn process(&mut self) -> f32 {
-        if self.intensity <= 0.0 {
+        // Smooth intensity transitions to avoid clicks
+        self.smooth_intensity += (self.target_intensity - self.smooth_intensity) * 0.0001;
+        let i = self.smooth_intensity;
+
+        if i <= 0.001 {
             return 0.0;
         }
 
         let dt = 1.0 / self.sample_rate;
 
-        // Gust modulation: slow sine + random variation
-        self.gust_phase += 2.0 * PI * self.gust_freq * dt;
-        if self.gust_phase > 2.0 * PI {
-            self.gust_phase -= 2.0 * PI;
-        }
-        // Slow random walk for gust variation
-        let gust_random = self.gust_rng.white() * 0.001;
-        self.gust_freq = (self.gust_freq + gust_random).clamp(0.05, 0.5);
+        // Update filters periodically (not every sample for efficiency)
+        // Approximate: update when intensity changes noticeably
+        self.update_filters_for_intensity();
 
-        let gust_mod = 1.0 + self.gust_depth * self.gust_phase.sin();
+        // Multi-rate gust modulation for organic feel
+        self.gust_phase_slow += 2.0 * PI * 0.08 * dt;
+        self.gust_phase_med += 2.0 * PI * 0.25 * dt;
+        self.gust_phase_fast += 2.0 * PI * 0.7 * dt;
+        if self.gust_phase_slow > 2.0 * PI { self.gust_phase_slow -= 2.0 * PI; }
+        if self.gust_phase_med > 2.0 * PI { self.gust_phase_med -= 2.0 * PI; }
+        if self.gust_phase_fast > 2.0 * PI { self.gust_phase_fast -= 2.0 * PI; }
 
-        // Base noise: blend of pink (low wind) and white (high wind)
-        let pink = self.pink.next_sample();
+        // Slight random walk on slow gust rate
+        let walk = self.gust_rng.white() * 0.0002;
+        self.gust_phase_slow += walk;
+
+        // Composite gust: slow dominates, medium adds variation, fast adds texture
+        let gust = 1.0
+            + 0.30 * self.gust_phase_slow.sin()
+            + 0.15 * self.gust_phase_med.sin()
+            + 0.05 * self.gust_phase_fast.sin();
+
+        // Base noise: two decorrelated pink sources for width
+        let p1 = self.pink1.next_sample();
+        let p2 = self.pink2.next_sample();
         let white = self.white_rng.white();
-        let blend = self.intensity; // More white noise at higher wind
-        let raw_noise = pink * (1.0 - blend * 0.5) + white * blend * 0.3;
+
+        // Blend: pink-dominant at low wind, add white at high wind
+        let raw = (p1 + p2) * 0.4 + white * i * 0.15;
 
         // Apply spectral shaping
-        let shaped_low = self.lp_filter.process(raw_noise);
-        let shaped_mid = self.bp_filter.process(raw_noise) * 0.5;
-        let shaped_high = self.hp_filter.process(raw_noise) * self.intensity * 0.3;
+        let low_mid = self.lp_main.process(raw);
+        let whoosh = self.bp_whoosh.process(raw) * 0.4;
+        let hiss = self.hp_hiss.process(raw) * i * i * 0.15; // hiss only at high wind
 
-        let wind = (shaped_low + shaped_mid + shaped_high) * gust_mod * self.intensity;
+        let mixed = low_mid + whoosh + hiss;
+
+        // Smooth out any harsh transients
+        let smoothed = self.smoothing.process(mixed);
+
+        let wind = smoothed * gust * i;
 
         wind.clamp(-1.0, 1.0)
     }
@@ -113,6 +144,6 @@ impl Instrument for Wind {
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
         self.update_filters_for_intensity();
-        self.hp_filter.set_params(2000.0, 0.5, rate);
+        self.hp_hiss.set_params(3000.0, 0.5, rate);
     }
 }

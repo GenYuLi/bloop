@@ -16,6 +16,9 @@ use crate::synth::electric_guitar::ElectricGuitar;
 use crate::synth::synth_lead::SynthLead;
 use crate::synth::water_drop::WaterDrop;
 
+/// Block size for batch audio processing (64 samples = ~1.45ms at 44.1kHz).
+pub const BLOCK_SIZE: usize = 64;
+
 /// Plays a Song by advancing through time, triggering instrument events,
 /// and mixing all tracks together. Supports per-track and master EQ.
 pub struct Player {
@@ -232,11 +235,96 @@ impl Player {
         soft_clip(mastered)
     }
 
-    /// Render the entire song to a buffer.
+    /// Render a block of audio samples. Events are triggered at block boundaries.
+    /// `output` length should be <= BLOCK_SIZE.
+    pub fn render_block(&mut self, song: &Song, output: &mut [f32]) {
+        let block_len = output.len();
+        output.fill(0.0);
+
+        if self.is_done() {
+            return;
+        }
+
+        let block_end_sample = (self.current_sample + block_len as u64).min(self.total_samples);
+        let block_end_beat = block_end_sample as f32 / self.sample_rate * self.tempo / 60.0;
+
+        let mut track_buf = [0.0f32; BLOCK_SIZE];
+
+        for (track_idx, track) in song.tracks.iter().enumerate() {
+            let state = &mut self.track_state[track_idx];
+
+            if let Some(ref buf) = state.audio_buffer {
+                // AudioFile track: copy from buffer
+                let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
+                for i in 0..block_len {
+                    let idx = state.audio_offset as usize + i;
+                    if idx < buf.len() {
+                        let eq_sample = self.track_eqs[track_idx].process(buf[idx]);
+                        output[i] += eq_sample * volume;
+                    }
+                }
+                state.audio_offset += block_len as u64;
+            } else {
+                // Trigger note_on events in this block window
+                while state.event_cursor < track.events.len() {
+                    let event = &track.events[state.event_cursor];
+                    if event.beat <= block_end_beat {
+                        self.instruments[state.instrument_idx]
+                            .note_on(event.note, event.velocity);
+
+                        let off_beat = event.beat + event.duration_beats;
+                        let off_sec = off_beat * 60.0 / self.tempo;
+                        let off_sample = (off_sec * self.sample_rate) as u64;
+                        state.active_notes.push((event.note, off_sample));
+
+                        state.event_cursor += 1;
+                    } else {
+                        break;
+                    }
+                }
+
+                // Release finished notes
+                let inst = &mut self.instruments[state.instrument_idx];
+                state.active_notes.retain(|&(note, off_sample)| {
+                    if block_end_sample >= off_sample {
+                        inst.note_off(note);
+                        false
+                    } else {
+                        true
+                    }
+                });
+
+                // Process block of audio from instrument
+                let track_block = &mut track_buf[..block_len];
+                self.instruments[state.instrument_idx].process_block(track_block);
+
+                // Apply per-track EQ and volume, mix into output
+                let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
+                for i in 0..block_len {
+                    let eq_sample = self.track_eqs[track_idx].process(track_block[i]);
+                    output[i] += eq_sample * volume;
+                }
+            }
+        }
+
+        // Apply master EQ + soft clip
+        for sample in output.iter_mut() {
+            *sample = soft_clip(self.master_eq.process(*sample));
+        }
+
+        self.current_sample += block_len as u64;
+    }
+
+    /// Render the entire song to a buffer using block-based processing.
     pub fn render_to_buffer(&mut self, song: &Song) -> Vec<f32> {
         let mut buffer = Vec::with_capacity(self.total_samples as usize);
+        let mut block = [0.0f32; BLOCK_SIZE];
+
         while !self.is_done() {
-            buffer.push(self.next_sample(song));
+            let remaining = (self.total_samples - self.current_sample) as usize;
+            let n = remaining.min(BLOCK_SIZE);
+            self.render_block(song, &mut block[..n]);
+            buffer.extend_from_slice(&block[..n]);
         }
         buffer
     }

@@ -1,8 +1,7 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::noise::NoiseGen;
+use crate::dsp::oscillator::PhaseAccumulator;
 
 /// Snare drum synthesizer.
 ///
@@ -15,9 +14,9 @@ pub struct Snare {
     time: f32,
     velocity: f32,
     // Phase accumulators for each body mode
-    phase1: f32,
-    phase2: f32,
-    phase3: f32,
+    phase1: PhaseAccumulator,
+    phase2: PhaseAccumulator,
+    phase3: PhaseAccumulator,
     body_decay: ExpDecay,
     noise_decay: ExpDecay,
     noise: NoiseGen,
@@ -32,9 +31,9 @@ impl Snare {
             active: false,
             time: 0.0,
             velocity: 0.0,
-            phase1: 0.0,
-            phase2: 0.0,
-            phase3: 0.0,
+            phase1: PhaseAccumulator::new(sample_rate),
+            phase2: PhaseAccumulator::new(sample_rate),
+            phase3: PhaseAccumulator::new(sample_rate),
             body_decay: ExpDecay::new(20.0, sample_rate),
             noise_decay: ExpDecay::new(12.0, sample_rate),
             noise: NoiseGen::new(2),
@@ -48,9 +47,9 @@ impl Snare {
         self.active = true;
         self.time = 0.0;
         self.velocity = velocity;
-        self.phase1 = 0.0;
-        self.phase2 = 0.0;
-        self.phase3 = 0.0;
+        self.phase1.reset();
+        self.phase2.reset();
+        self.phase3.reset();
         self.body_decay = ExpDecay::new(20.0, self.sample_rate);
         self.body_decay.trigger();
         self.noise_decay = ExpDecay::new(12.0, self.sample_rate);
@@ -75,19 +74,11 @@ impl Snare {
         // Slight pitch envelope on body modes (drops ~20% in first 10ms)
         let pitch_env = 1.0 + 0.2 * (-100.0 * self.time).exp();
 
-        // Phase accumulation for three body modes
-        self.phase1 += 2.0 * PI * 180.0 * pitch_env * dt;
-        self.phase2 += 2.0 * PI * 330.0 * pitch_env * dt;
-        self.phase3 += 2.0 * PI * 500.0 * pitch_env * dt;
-        if self.phase1 > 2.0 * PI { self.phase1 -= 2.0 * PI; }
-        if self.phase2 > 2.0 * PI { self.phase2 -= 2.0 * PI; }
-        if self.phase3 > 2.0 * PI { self.phase3 -= 2.0 * PI; }
-
         // Body: three resonant modes
         let body_env = self.body_decay.next_sample();
-        let mode1 = self.phase1.sin() * 0.55;
-        let mode2 = self.phase2.sin() * 0.3;
-        let mode3 = self.phase3.sin() * 0.15;
+        let mode1 = self.phase1.tick(180.0 * pitch_env) * 0.55;
+        let mode2 = self.phase2.tick(330.0 * pitch_env) * 0.3;
+        let mode3 = self.phase3.tick(500.0 * pitch_env) * 0.15;
         let body = (mode1 + mode2 + mode3) * body_env;
 
         // Snare wire noise: band-pass filtered for realistic sizzle

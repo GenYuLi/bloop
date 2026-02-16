@@ -4,18 +4,24 @@ use crate::synth::instrument::Instrument;
 use crate::synth::water_drop::WaterDrop;
 
 /// Rain synthesizer — a combination of:
-/// 1. Discrete random water drops (using WaterDrop) with Poisson timing
-/// 2. Ambient filtered noise (rain "wash" sound)
+/// 1. Dense random water drops (using WaterDrop) with Poisson timing
+/// 2. Thick ambient filtered noise (rain "wash" / "shhh" sound)
+/// 3. Additional broadband patter layer for realism
 ///
-/// The drops use a Poisson process for natural-sounding random timing,
-/// rather than periodic checks which sound mechanical.
+/// Real rain is dominated by the ambient wash, not individual drops.
+/// The wash comes from thousands of distant, unresolvable impacts.
 pub struct Rain {
     sample_rate: f32,
     intensity: f32,
     water_drop: WaterDrop,
     ambient_noise: PinkNoise,
+    /// Broadband wash: LP shapes the upper cutoff
     ambient_lp: BiquadFilter,
+    /// Remove subsonic rumble
     ambient_hp: BiquadFilter,
+    /// Mid-frequency patter layer — the "body" of rain
+    patter_noise: PinkNoise,
+    patter_bp: BiquadFilter,
     drop_rng: NoiseGen,
     /// Samples until next drop (Poisson process)
     samples_until_next_drop: u32,
@@ -28,10 +34,12 @@ impl Rain {
             intensity: 0.5,
             water_drop: WaterDrop::new(sample_rate),
             ambient_noise: PinkNoise::new(42),
-            // Shape ambient noise: low-pass removes harsh highs,
-            // high-pass removes rumble, leaving a natural rain wash
-            ambient_lp: BiquadFilter::new(FilterType::LowPass, 4000.0, 0.5, sample_rate),
-            ambient_hp: BiquadFilter::new(FilterType::HighPass, 200.0, 0.5, sample_rate),
+            // Wide LP — rain has significant energy up to ~8 kHz
+            ambient_lp: BiquadFilter::new(FilterType::LowPass, 8000.0, 0.5, sample_rate),
+            ambient_hp: BiquadFilter::new(FilterType::HighPass, 150.0, 0.5, sample_rate),
+            // Mid-frequency patter layer: 1-4 kHz is the "shhh" band
+            patter_noise: PinkNoise::new(77),
+            patter_bp: BiquadFilter::new(FilterType::BandPass, 2500.0, 0.6, sample_rate),
             drop_rng: NoiseGen::new(123),
             samples_until_next_drop: 0,
         };
@@ -43,19 +51,16 @@ impl Rain {
         self.intensity = intensity.clamp(0.0, 1.0);
     }
 
-    /// Schedule the next raindrop using exponential inter-arrival time
-    /// (Poisson process). Higher intensity = shorter intervals.
+    /// Schedule the next raindrop using exponential inter-arrival time.
     fn schedule_next_drop(&mut self) {
         if self.intensity <= 0.0 {
             self.samples_until_next_drop = u32::MAX;
             return;
         }
-        // Average drops per second scales with intensity squared
-        // (light rain: ~5 drops/s, heavy rain: ~80 drops/s)
-        let drops_per_second = 5.0 + 75.0 * self.intensity * self.intensity;
+        // Much denser: 15-150 drops/s (was 5-80)
+        let drops_per_second = 15.0 + 135.0 * self.intensity * self.intensity;
         let mean_interval = self.sample_rate / drops_per_second;
 
-        // Exponential distribution: -ln(U) * mean, where U ~ Uniform(0,1)
         let u = self.drop_rng.white().abs().max(0.001);
         let interval = -u.ln() * mean_interval;
         self.samples_until_next_drop = interval as u32;
@@ -64,7 +69,6 @@ impl Rain {
 
 impl Instrument for Rain {
     fn note_on(&mut self, _note: u8, velocity: f32) {
-        // For rain, note_on sets the intensity
         self.set_intensity(velocity);
         self.schedule_next_drop();
     }
@@ -77,10 +81,11 @@ impl Instrument for Rain {
         // Poisson-timed drops
         if self.intensity > 0.0 {
             if self.samples_until_next_drop == 0 {
-                // Spawn a raindrop with randomized pitch and velocity
-                let note_offset = (self.drop_rng.white() * 20.0) as i32;
-                let note = (72 + note_offset).clamp(60, 96) as u8;
-                let vel = 0.1 + self.drop_rng.white().abs() * 0.3;
+                // Wider pitch range (MIDI 50-100) for varied drop sizes
+                let note_offset = (self.drop_rng.white() * 25.0) as i32;
+                let note = (75 + note_offset).clamp(50, 100) as u8;
+                // Quieter individual drops — they blend into the wash
+                let vel = 0.05 + self.drop_rng.white().abs() * 0.15;
                 self.water_drop.note_on(note, vel);
                 self.schedule_next_drop();
             } else {
@@ -88,16 +93,22 @@ impl Instrument for Rain {
             }
         }
 
-        // Drops
+        // Individual drops (quiet, subtle)
         let drops = self.water_drop.process();
 
-        // Ambient noise layer: shaped pink noise for the "wash" of rain
+        // Ambient wash: the dominant rain sound — shaped pink noise
         let noise = self.ambient_noise.next_sample();
-        let shaped = self.ambient_lp.process(noise);
-        let shaped = self.ambient_hp.process(shaped);
-        let ambient = shaped * self.intensity * 0.15;
+        let washed = self.ambient_lp.process(noise);
+        let washed = self.ambient_hp.process(washed);
+        // Rain wash is loud relative to individual drops
+        let ambient = washed * self.intensity * 0.35;
 
-        (drops + ambient).clamp(-1.0, 1.0)
+        // Mid-frequency patter: adds the "shhh" character
+        let patter = self.patter_noise.next_sample();
+        let patter_shaped = self.patter_bp.process(patter);
+        let patter_out = patter_shaped * self.intensity * 0.20;
+
+        (drops + ambient + patter_out).clamp(-1.0, 1.0)
     }
 
     fn name(&self) -> &str {
@@ -107,7 +118,8 @@ impl Instrument for Rain {
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
         self.water_drop.set_sample_rate(rate);
-        self.ambient_lp.set_params(4000.0, 0.5, rate);
-        self.ambient_hp.set_params(200.0, 0.5, rate);
+        self.ambient_lp.set_params(8000.0, 0.5, rate);
+        self.ambient_hp.set_params(150.0, 0.5, rate);
+        self.patter_bp.set_params(2500.0, 0.6, rate);
     }
 }

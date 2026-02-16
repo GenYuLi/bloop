@@ -1,7 +1,6 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::noise::NoiseGen;
+use crate::dsp::oscillator::PhaseAccumulator;
 
 /// Kick drum synthesizer.
 ///
@@ -11,8 +10,8 @@ use crate::dsp::noise::NoiseGen;
 pub struct Kick {
     sample_rate: f32,
     active: bool,
-    phase: f32,
-    sub_phase: f32,
+    phase: PhaseAccumulator,
+    sub_phase: PhaseAccumulator,
     time: f32,
     velocity: f32,
     body_decay: ExpDecay,
@@ -25,8 +24,8 @@ impl Kick {
         Self {
             sample_rate,
             active: false,
-            phase: 0.0,
-            sub_phase: 0.0,
+            phase: PhaseAccumulator::new(sample_rate),
+            sub_phase: PhaseAccumulator::new(sample_rate),
             time: 0.0,
             velocity: 0.0,
             body_decay: ExpDecay::new(8.0, sample_rate),
@@ -37,8 +36,8 @@ impl Kick {
 
     pub fn trigger(&mut self, velocity: f32) {
         self.active = true;
-        self.phase = 0.0;
-        self.sub_phase = 0.0;
+        self.phase.reset();
+        self.sub_phase.reset();
         self.time = 0.0;
         self.velocity = velocity;
         self.body_decay = ExpDecay::new(8.0, self.sample_rate);
@@ -61,22 +60,10 @@ impl Kick {
         // Pitch envelope: exponential sweep from 150Hz to 50Hz
         let pitch = 50.0 + 100.0 * (-30.0 * self.time).exp();
 
-        // Phase accumulation (eliminates glitches from changing frequency)
-        self.phase += 2.0 * PI * pitch * dt;
-        if self.phase > 2.0 * PI {
-            self.phase -= 2.0 * PI;
-        }
-
-        // Sub-harmonic (one octave below, adds weight)
-        self.sub_phase += 2.0 * PI * (pitch * 0.5) * dt;
-        if self.sub_phase > 2.0 * PI {
-            self.sub_phase -= 2.0 * PI;
-        }
-
-        // Body: sine wave at swept pitch
+        // Body: sine wave at swept pitch + sub-harmonic (one octave below)
         let body_env = self.body_decay.next_sample();
-        let body = self.phase.sin() * body_env;
-        let sub = self.sub_phase.sin() * body_env * 0.4;
+        let body = self.phase.tick(pitch) * body_env;
+        let sub = self.sub_phase.tick(pitch * 0.5) * body_env * 0.4;
 
         // Click: short noise burst
         let click_env = self.click_decay.next_sample();

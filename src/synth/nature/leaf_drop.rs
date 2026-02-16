@@ -1,9 +1,8 @@
-use std::f32::consts::PI;
-
 use crate::dsp::envelope::ExpDecay;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::noise::NoiseGen;
-use crate::synth::instrument::Instrument;
+use crate::dsp::oscillator::PhaseAccumulator;
+use crate::synth::polyphonic::{PolyphonicInstrument, Voice};
 
 /// Maximum simultaneous impacts
 const MAX_VOICES: usize = 8;
@@ -23,19 +22,20 @@ const MAX_VOICES: usize = 8;
 /// - More "pat/tap" than "plop/bloop"
 /// - Higher frequency, shorter decay
 /// - Leaf bounce adds a secondary wobble
-struct LeafImpact {
+pub struct LeafImpact {
     active: bool,
     time: f32,
     velocity: f32,
+    sample_rate: f32,
     // Impact transient
     impact_decay: ExpDecay,
     noise: NoiseGen,
     // Leaf membrane modes (inharmonic thin plate)
-    mode_phases: [f32; 4],
+    mode_phases: [PhaseAccumulator; 4],
     mode_freqs: [f32; 4],
     mode_decays: [ExpDecay; 4],
     // Leaf flutter (low-freq wobble after impact)
-    flutter_phase: f32,
+    flutter_phase: PhaseAccumulator,
     flutter_freq: f32,
     flutter_decay: ExpDecay,
     // Output filter
@@ -48,27 +48,30 @@ impl LeafImpact {
             active: false,
             time: 0.0,
             velocity: 0.0,
+            sample_rate,
             impact_decay: ExpDecay::new(200.0, sample_rate),
             noise: NoiseGen::new(1),
-            mode_phases: [0.0; 4],
+            mode_phases: [PhaseAccumulator::new(sample_rate); 4],
             // Leaf membrane modes: inharmonic ratios typical of thin plates
             mode_freqs: [1200.0, 1850.0, 2700.0, 3900.0],
             mode_decays: std::array::from_fn(|i| {
                 ExpDecay::new(30.0 + i as f32 * 15.0, sample_rate)
             }),
-            flutter_phase: 0.0,
+            flutter_phase: PhaseAccumulator::new(sample_rate),
             flutter_freq: 12.0, // ~12Hz leaf bounce
             flutter_decay: ExpDecay::new(5.0, sample_rate),
             filter: BiquadFilter::new(FilterType::BandPass, 2000.0, 0.8, sample_rate),
         }
     }
 
-    fn trigger(&mut self, velocity: f32, note: u8, sample_rate: f32) {
+    fn trigger(&mut self, note: u8, velocity: f32) {
         self.active = true;
         self.time = 0.0;
         self.velocity = velocity;
-        self.mode_phases = [0.0; 4];
-        self.flutter_phase = 0.0;
+        for pa in &mut self.mode_phases { pa.reset(); }
+        self.flutter_phase.reset();
+
+        let sr = self.sample_rate;
 
         // Vary leaf properties based on note:
         // lower note = larger leaf (lower modes), higher = smaller leaf
@@ -81,29 +84,29 @@ impl LeafImpact {
         ];
         self.flutter_freq = 8.0 + 8.0 * (note as f32 / 127.0); // Smaller leaf = faster flutter
 
-        self.impact_decay = ExpDecay::new(200.0, sample_rate);
+        self.impact_decay = ExpDecay::new(200.0, sr);
         self.impact_decay.trigger();
         for (i, decay) in self.mode_decays.iter_mut().enumerate() {
-            *decay = ExpDecay::new(30.0 + i as f32 * 15.0, sample_rate);
+            *decay = ExpDecay::new(30.0 + i as f32 * 15.0, sr);
             decay.trigger();
         }
-        self.flutter_decay = ExpDecay::new(5.0, sample_rate);
+        self.flutter_decay = ExpDecay::new(5.0, sr);
         self.flutter_decay.trigger();
 
         self.filter = BiquadFilter::new(
             FilterType::BandPass,
             self.mode_freqs[0],
             0.8,
-            sample_rate,
+            sr,
         );
     }
 
-    fn process(&mut self, sample_rate: f32) -> f32 {
+    fn process_voice(&mut self) -> f32 {
         if !self.active {
             return 0.0;
         }
 
-        let dt = 1.0 / sample_rate;
+        let dt = 1.0 / self.sample_rate;
 
         // 1. Impact transient: short noise burst (the "pat")
         let impact_env = self.impact_decay.next_sample();
@@ -119,20 +122,12 @@ impl LeafImpact {
             if self.mode_decays[i].is_active() {
                 any_active = true;
             }
-            self.mode_phases[i] += 2.0 * PI * self.mode_freqs[i] * dt;
-            if self.mode_phases[i] > 2.0 * PI {
-                self.mode_phases[i] -= 2.0 * PI;
-            }
-            modal += self.mode_phases[i].sin() * gains[i] * env;
+            modal += self.mode_phases[i].tick(self.mode_freqs[i]) * gains[i] * env;
         }
 
         // 3. Leaf flutter: low-frequency wobble modulates amplitude
-        self.flutter_phase += 2.0 * PI * self.flutter_freq * dt;
-        if self.flutter_phase > 2.0 * PI {
-            self.flutter_phase -= 2.0 * PI;
-        }
         let flutter_env = self.flutter_decay.next_sample();
-        let flutter_mod = 1.0 + 0.3 * self.flutter_phase.sin() * flutter_env;
+        let flutter_mod = 1.0 + 0.3 * self.flutter_phase.tick(self.flutter_freq) * flutter_env;
 
         // Combine
         let raw = (impact + modal * 0.5) * flutter_mod * self.velocity;
@@ -148,56 +143,38 @@ impl LeafImpact {
     }
 }
 
-/// Raindrop-on-leaf synthesizer.
-///
-/// Simulates raindrops hitting leaves of various sizes.
-/// Use note pitch to control leaf size (low = big leaf, high = small leaf).
-pub struct LeafDrop {
-    sample_rate: f32,
-    voices: Vec<LeafImpact>,
-}
-
-impl LeafDrop {
-    pub fn new(sample_rate: f32) -> Self {
-        Self {
-            sample_rate,
-            voices: (0..MAX_VOICES).map(|_| LeafImpact::new(sample_rate)).collect(),
-        }
-    }
-
-    fn find_free_voice(&self) -> usize {
-        if let Some(idx) = self.voices.iter().position(|v| !v.active) {
-            return idx;
-        }
-        0 // steal first voice
-    }
-}
-
-impl Instrument for LeafDrop {
+impl Voice for LeafImpact {
     fn note_on(&mut self, note: u8, velocity: f32) {
-        let idx = self.find_free_voice();
-        let sr = self.sample_rate;
-        self.voices[idx].trigger(velocity, note, sr);
+        self.trigger(note, velocity);
     }
 
-    fn note_off(&mut self, _note: u8) {
+    fn note_off(&mut self) {
         // Impacts decay naturally
     }
 
     fn process(&mut self) -> f32 {
-        let sr = self.sample_rate;
-        let mut out = 0.0;
-        for voice in &mut self.voices {
-            out += voice.process(sr);
-        }
-        out.clamp(-1.0, 1.0)
+        self.process_voice()
     }
 
-    fn name(&self) -> &str {
-        "Leaf Drop"
+    fn is_active(&self) -> bool {
+        self.active
     }
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+    }
+}
+
+/// Raindrop-on-leaf synthesizer.
+///
+/// Simulates raindrops hitting leaves of various sizes.
+/// Use note pitch to control leaf size (low = big leaf, high = small leaf).
+pub struct LeafDrop;
+
+impl LeafDrop {
+    pub fn new(sample_rate: f32) -> PolyphonicInstrument<LeafImpact> {
+        let voices: Vec<LeafImpact> =
+            (0..MAX_VOICES).map(|_| LeafImpact::new(sample_rate)).collect();
+        PolyphonicInstrument::new(voices, 1.0, "Leaf Drop", sample_rate)
     }
 }

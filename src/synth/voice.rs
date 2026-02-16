@@ -2,14 +2,14 @@
 ///
 /// Tracks which note is playing and whether the voice is active.
 #[derive(Debug, Clone)]
-pub struct Voice {
+pub struct VoiceSlot {
     pub note: u8,
     pub velocity: f32,
     pub active: bool,
     pub age: u64, // sample counter for voice stealing
 }
 
-impl Voice {
+impl VoiceSlot {
     pub fn new() -> Self {
         Self {
             note: 0,
@@ -24,14 +24,14 @@ impl Voice {
 ///
 /// When all voices are in use, steals the oldest voice.
 pub struct VoiceAllocator {
-    voices: Vec<Voice>,
+    voices: Vec<VoiceSlot>,
     counter: u64,
 }
 
 impl VoiceAllocator {
     pub fn new(max_voices: usize) -> Self {
         Self {
-            voices: (0..max_voices).map(|_| Voice::new()).collect(),
+            voices: (0..max_voices).map(|_| VoiceSlot::new()).collect(),
             counter: 0,
         }
     }
@@ -42,7 +42,7 @@ impl VoiceAllocator {
 
         // First, try to find an inactive voice
         if let Some(idx) = self.voices.iter().position(|v| !v.active) {
-            self.voices[idx] = Voice {
+            self.voices[idx] = VoiceSlot {
                 note,
                 velocity,
                 active: true,
@@ -60,7 +60,7 @@ impl VoiceAllocator {
             .map(|(i, _)| i)
             .unwrap_or(0);
 
-        self.voices[idx] = Voice {
+        self.voices[idx] = VoiceSlot {
             note,
             velocity,
             active: true,
@@ -81,11 +81,11 @@ impl VoiceAllocator {
         released
     }
 
-    pub fn voices(&self) -> &[Voice] {
+    pub fn voices(&self) -> &[VoiceSlot] {
         &self.voices
     }
 
-    pub fn voice_mut(&mut self, idx: usize) -> &mut Voice {
+    pub fn voice_mut(&mut self, idx: usize) -> &mut VoiceSlot {
         &mut self.voices[idx]
     }
 }

@@ -10,3 +10,4 @@ pub mod nature;
 pub mod synth_lead;
 pub mod electric_guitar;
 pub mod bowed_string;
+pub mod polyphonic;
