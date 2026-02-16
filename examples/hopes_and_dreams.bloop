@@ -1,0 +1,146 @@
+@tempo 170
+@time 4/4
+
+# Hopes and Dreams — Undertale (Toby Fox)
+# Arrangement for Bloop: testing synth lead, bass, pad, eguitar, violin, drums
+# Key: Ab major (Ab Bb C Db Eb F G)
+
+# ============================================================
+# Main melody — square wave synth lead
+# ============================================================
+track lead synth {
+    # Intro (2 bars rest, pad + bass build)
+    _:w | _:w |
+
+    # Theme A — phrase 1 (bars 3-4)
+    Ab4:e _:e C5:e Eb5:e | Db5:e C5:e Bb4:e Ab4:e |
+
+    # Theme A — phrase 2 (bars 5-6)
+    Ab4:e _:e C5:e Eb5:e | F5:e Eb5:e Db5:e C5:e |
+
+    # Theme A — phrase 3 (bars 7-8)
+    Db5:e Eb5:e F5:e Ab5:e | F5:e Eb5:e Db5:q |
+
+    # Theme A — phrase 4 (bars 9-10)
+    Eb5:e Db5:e C5:e Bb4:e | Ab4:h _:h |
+
+    # Theme B — higher register (bars 11-14)
+    Eb5:e F5:e Ab5:e F5:e | Eb5:e Db5:e C5:e Db5:e |
+    Eb5:e F5:e Ab5:e Bb5:e | Ab5:q F5:e Eb5:e Db5:h |
+
+    # Climax phrase (bars 15-18)
+    C5:e Eb5:e F5:e Ab5:e | Bb5:e Ab5:e F5:e Eb5:e |
+    F5:e Ab5:e Bb5:e C6:e | Ab5:w |
+}
+
+# ============================================================
+# Sub bass — saw wave bass synth
+# ============================================================
+track bass bass {
+    # Intro + Theme A (bars 1-10): Ab-Eb-Fm-Db progression
+    Ab2:h Ab2:h | Eb2:h Eb2:h |
+    Ab2:h Ab2:h | Eb2:h Eb2:h |
+    Db2:h Db2:h | Eb2:h Eb2:h |
+    Ab2:h Ab2:h | Eb2:h Eb2:h |
+    Db2:h Db2:h | Ab2:h Ab2:h |
+
+    # Theme B (bars 11-14)
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+    Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:h Eb2:h |
+
+    # Climax (bars 15-18)
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:w |
+}
+
+# ============================================================
+# Pad — lush saw pad for harmonic foundation
+# ============================================================
+track harmony pad {
+    # Intro (bars 1-2)
+    Ab:w | Eb:w |
+
+    # Theme A chords (bars 3-10): I-V-IV-V
+    Ab:w | Eb:w |
+    Ab:w | Eb:w |
+    Db:w | Eb:w |
+    Ab:w | Eb:w |
+
+    # Theme B (bars 11-14)
+    Ab:w | Db:w |
+    Eb:w | Db:h Eb:h |
+
+    # Climax (bars 15-18)
+    Ab:w | Db:w |
+    Eb:w | Ab:w |
+}
+
+# ============================================================
+# Drums — driving beat
+# ============================================================
+track beat drums {
+    # Intro (bars 1-2, hi-hat only build-in)
+    _ _ _ _ H H H H |
+    H H H H H H H H |
+
+    # Theme A (bars 3-10)
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+
+    # Theme B (bars 11-14, more energy)
+    K H S H K K S H | K H S H K H S H |
+    K H S H K K S H | K K S H K K S C |
+
+    # Climax (bars 15-18, crash accents)
+    C H S H K K S H | K H S H K K S H |
+    C H S H K K S H | K _ K _ K _ K C |
+}
+
+# ============================================================
+# Electric guitar — power chord stabs in Theme B and Climax
+# ============================================================
+track power eguitar {
+    # Silent through intro + Theme A (bars 1-10)
+    _:w | _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w | _:w |
+
+    # Theme B — staccato power chord stabs (bars 11-14)
+    Ab4:e _:e Ab4:e _:e Ab4:e _:e Ab4:e _:e |
+    Db4:e _:e Db4:e _:e Db4:e _:e Db4:e _:e |
+    Eb4:e _:e Eb4:e _:e Eb4:e _:e Eb4:e _:e |
+    Db4:q Eb4:q Db4:q Eb4:q |
+
+    # Climax — sustained power (bars 15-18)
+    Ab4:e Ab4:e _:e Ab4:e _:e Ab4:e Ab4:e _:e |
+    Db4:e Db4:e _:e Db4:e _:e Eb4:e Eb4:e _:e |
+    Ab4:e Ab4:e _:e Ab4:e _:e Eb4:e Eb4:e _:e |
+    Ab4:w |
+}
+
+# ============================================================
+# Strings — violin/bowed strings for emotional depth
+# ============================================================
+track strings violin {
+    # Silent through intro (bars 1-2)
+    _:w | _:w |
+
+    # Theme A — long sustained notes (bars 3-10)
+    Eb5:w | Bb4:w |
+    Eb5:w | C5:w |
+    F5:w | Eb5:w |
+    Eb5:w | Bb4:w |
+
+    # Theme B — more active (bars 11-14)
+    C5:h Eb5:h | F5:h Ab5:h |
+    Bb5:h Ab5:h | F5:h Eb5:h |
+
+    # Climax — soaring high register (bars 15-18)
+    Ab5:h C6:h | Db6:h C6:h |
+    Bb5:h Ab5:h | Ab5:w |
+}

@@ -410,34 +410,53 @@ string vibrations are converted to electrical signals by magnetic pickups.
 The pickup emphasizes a resonant peak around 2-4 kHz (depending on pickup
 type), and the signal is then processed through amplifiers and effects.
 
-**Algorithm**: Karplus-Strong strings (reusing the acoustic guitar engine)
-→ pickup EQ → distortion → delay → reverb.
+**Algorithm**: Karplus-Strong strings (with body_mix=0 to bypass acoustic
+body resonance) → pickup EQ → cabinet LP → distortion → delay → reverb.
 
 ```
-Guitar strings (KS) ──► Pickup EQ (peaking 2.5 kHz, +6 dB)
-                                       │
-                               ┌───────▼────────┐
-                               │   Distortion    │
-                               │  tanh(x * 8.0)  │
-                               └───────┬────────┘
-                                       │
-                               ┌───────▼────────┐
-                               │   Delay 300ms   │
-                               │   fb=0.3        │
-                               └───────┬────────┘
-                                       │
-                               ┌───────▼────────┐
-                               │  Reverb d=1.5s  │
-                               └───────┬────────┘
-                                       │
-                                     output
+Guitar strings (KS, no body) ──► Pickup EQ (peaking 2.5 kHz, +8 dB)
+                                            │
+                                    ┌───────▼────────┐
+                                    │  Cabinet LP     │
+                                    │  5 kHz rolloff  │
+                                    └───────┬────────┘
+                                            │
+                                    ┌───────▼────────┐
+                                    │   Distortion    │
+                                    │  tanh(x * 6.0)  │
+                                    └───────┬────────┘
+                                            │
+                                    ┌───────▼────────┐
+                                    │   Delay 350ms   │
+                                    │   fb=0.25       │
+                                    └───────┬────────┘
+                                            │
+                                    ┌───────▼────────┐
+                                    │  Reverb d=1.2s  │
+                                    └───────┬────────┘
+                                            │
+                                          output
 ```
 
 ### Single-coil pickup model
 
-A peaking EQ filter at 2.5 kHz (Q=2, +6 dB) simulates the resonant
-response of a single-coil pickup. Real pickups have an inductance and
-capacitance that forms a resonant circuit at this frequency.
+A peaking EQ filter at 2.5 kHz (Q=1.5, +8 dB) simulates the resonant
+response of a single-coil pickup. Real pickups have an inductance L
+and cable capacitance C that form a resonant circuit at:
+
+```
+f_res = 1 / (2π√(LC))
+```
+
+Typical values: L ≈ 3H, C ≈ 500pF → f_res ≈ 4 kHz for single-coil.
+We use 2.5 kHz to model a slightly warmer pickup with longer cable.
+
+### Cabinet simulation
+
+Guitar amplifier speakers (typically 12" Celestion-type) have a natural
+rolloff above 4-5 kHz. A Butterworth LP at 5 kHz removes the harsh
+"fizz" that raw distortion produces. This is a critical difference
+between real amplified guitar and naive digital distortion (Yeh et al., 2008).
 
 ---
 
@@ -579,41 +598,134 @@ low latency. The `Player` mixes all tracks, applies per-track EQ
 
 ---
 
-## 16. References
+## 16. Academic Analysis of Bloop's Implementation
+
+### What we implement well
+
+- **Karplus-Strong guitar**: Classic algorithm with fractional delay and
+  body resonance. Matches the approach of Välimäki et al. (2006) and the
+  original Karplus & Strong (1983). Our shaped excitation (pluck-point
+  position at 1/7) follows Jaffe & Smith (1983).
+
+- **Commuted piano**: Faithfully follows Smith & Van Duyne (1995). The key
+  trade-off (baking soundboard IR into excitation) is correctly implemented.
+  Our register-dependent dispersion follows Bank & Välimäki (2003).
+
+- **Schroeder reverb**: The 4-comb + 2-allpass topology is the original
+  Schroeder (1962) design. We add per-comb damping filters as proposed
+  by Moorer (1979).
+
+### Known limitations and future improvements
+
+- **String excitation**: Our noise-burst excitation is simpler than the
+  physical hammer-string interaction model of Chaigne & Askenfelt (1994).
+  A proper felt-hammer model would improve piano attack realism.
+
+- **Bowed string**: We use the Friedlander (1953) friction approximation
+  rather than the more accurate hyperbolic model of McIntyre, Schumacher
+  & Woodhouse (1983). The MSW model better captures the "bite" of
+  bow attack at various contact points.
+
+- **Distortion**: Our `tanh` waveshaping is a zero-memory nonlinearity.
+  Real tube amplifiers exhibit asymmetric clipping and bias-dependent
+  even harmonics (Yeh et al., 2008). Adding asymmetric soft-clipping
+  and a simple tone stack would improve realism significantly.
+
+- **Sample-by-sample processing**: While simple, this prevents SIMD
+  vectorization. Block-based processing (e.g., 64-sample buffers) as
+  recommended by Pirkle (2019) would enable 4-8x speedup on modern CPUs.
+
+- **Rain model**: Our Poisson process follows Ntalampiras (2014) for
+  environmental sound synthesis. Adding surface-dependent impact spectra
+  (e.g., asphalt vs. leaf vs. water) per Van den Doel et al. (2001)
+  would improve realism.
+
+---
+
+## 17. References
+
+### Foundational algorithms
 
 1. Karplus, K. & Strong, A. (1983). "Digital Synthesis of Plucked-String
    and Drum Timbres." *Computer Music Journal*, 7(2), 43-55.
 
-2. Smith, J.O. (1992). "Physical Modeling Using Digital Waveguides."
+2. Jaffe, D. & Smith, J.O. (1983). "Extensions of the Karplus-Strong
+   Plucked String Algorithm." *Computer Music Journal*, 7(2), 56-69.
+
+3. Smith, J.O. (1986). "Efficient Simulation of the Reed-Bore and
+   Bow-String Mechanisms." *Proc. International Computer Music
+   Conference*, pp. 275-280.
+
+4. Smith, J.O. (1992). "Physical Modeling Using Digital Waveguides."
    *Computer Music Journal*, 16(4), 74-91.
 
-3. Smith, J.O. & Van Duyne, S.A. (1995). "Commuted Piano Synthesis."
+5. Smith, J.O. & Van Duyne, S.A. (1995). "Commuted Piano Synthesis."
    *Proc. International Computer Music Conference*, pp. 335-342.
 
-4. Minnaert, M. (1933). "On musical air-bubbles and the sounds of running
+### Physical acoustics
+
+6. Minnaert, M. (1933). "On musical air-bubbles and the sounds of running
    water." *Philosophical Magazine*, 16(104), 235-248.
 
-5. Kolmogorov, A.N. (1941). "The Local Structure of Turbulence in
+7. Friedlander, F.G. (1953). "On the oscillations of a bowed string."
+   *Mathematical Proceedings of the Cambridge Philosophical Society*,
+   49(3), 516-530.
+
+8. Kolmogorov, A.N. (1941). "The Local Structure of Turbulence in
    Incompressible Viscous Fluid for Very Large Reynolds Numbers."
    *Doklady Akademii Nauk SSSR*, 30(4), 301-305.
 
-6. Cook, P.R. (2002). *Real Sound Synthesis for Interactive Applications.*
-   A K Peters/CRC Press.
-
-7. Välimäki, V. et al. (2006). "Physical Modeling of Plucked String
-   Instruments with Application to Real-Time Sound Synthesis."
-   *Journal of the Audio Engineering Society*, 54(6), 477-497.
-
-8. Fletcher, N.H. & Rossing, T.D. (1998). *The Physics of Musical
+9. Fletcher, N.H. & Rossing, T.D. (1998). *The Physics of Musical
    Instruments.* 2nd ed. Springer.
 
-9. Smith, J.O. (1986). "Efficient Simulation of the Reed-Bore and
-   Bow-String Mechanisms." *Proc. International Computer Music
-   Conference*, pp. 275-280.
+### Effects and signal processing
 
 10. Schroeder, M.R. (1962). "Natural Sounding Artificial Reverberation."
     *Journal of the Audio Engineering Society*, 10(3), 219-223.
 
-11. Friedlander, F.G. (1953). "On the oscillations of a bowed string."
-    *Mathematical Proceedings of the Cambridge Philosophical Society*,
-    49(3), 516-530.
+11. Moorer, J.A. (1979). "About This Reverberation Business."
+    *Computer Music Journal*, 3(2), 13-28.
+
+12. Yeh, D.T., Abel, J.S. & Smith, J.O. (2008). "Simulation of the
+    Diode Limiter in Guitar Distortion Circuits by Numerical Solution
+    of Ordinary Differential Equations." *Proc. DAFx*, pp. 197-204.
+
+### Advanced string models
+
+13. McIntyre, M.E., Schumacher, R.T. & Woodhouse, J. (1983). "On the
+    oscillations of musical instruments." *Journal of the Acoustical
+    Society of America*, 74(5), 1325-1345.
+
+14. Chaigne, A. & Askenfelt, A. (1994). "Numerical Simulations of Piano
+    Strings." *Journal of the Acoustical Society of America*, 95(2),
+    1112-1118.
+
+15. Bank, B. & Välimäki, V. (2003). "Robust Loss Filter Design for
+    Digital Waveguide Synthesis of String Tones." *IEEE Signal Processing
+    Letters*, 10(1), 18-20.
+
+### Plucked string synthesis
+
+16. Välimäki, V. et al. (2006). "Physical Modeling of Plucked String
+    Instruments with Application to Real-Time Sound Synthesis."
+    *Journal of the Audio Engineering Society*, 54(6), 477-497.
+
+### Environmental sound synthesis
+
+17. Van den Doel, K., Kry, P.G. & Bhatt, D. (2001). "FoleyAutomatic:
+    Physically-Based Sound Effects for Interactive Simulation and
+    Animation." *Proc. ACM SIGGRAPH*, pp. 537-544.
+
+18. Ntalampiras, S. (2014). "Universal Background Model for Environmental
+    Sound Classification." *Proc. IEEE ICASSP*, pp. 6324-6328.
+
+### Textbooks
+
+19. Cook, P.R. (2002). *Real Sound Synthesis for Interactive Applications.*
+    A K Peters/CRC Press.
+
+20. Pirkle, W.C. (2019). *Designing Audio Effect Plugins in C++.*
+    2nd ed. Focal Press.
+
+21. Smith, J.O. (2010). *Physical Audio Signal Processing.* W3K
+    Publishing. Online: https://ccrma.stanford.edu/~jos/pasp/
