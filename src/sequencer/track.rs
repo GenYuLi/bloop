@@ -24,6 +24,18 @@ pub enum InstrumentType {
     BigTree,
     /// Wind through a banyan tree (榕樹).
     Banyan,
+    /// Square/saw lead synthesizer.
+    SynthLead,
+    /// Sub bass synthesizer.
+    SynthBass,
+    /// Lush pad synthesizer.
+    SynthPad,
+    /// 8-bit chiptune synthesizer.
+    SynthChip,
+    /// Electric guitar (Karplus-Strong + pickup + distortion).
+    ElectricGuitar,
+    /// Bowed string ensemble (violin/strings).
+    Violin,
 }
 
 impl InstrumentType {
@@ -40,6 +52,14 @@ impl InstrumentType {
             "leaves" | "bush" => Some(InstrumentType::Leaves),
             "big_tree" | "bigtree" | "tree" => Some(InstrumentType::BigTree),
             "banyan" | "banyan_tree" => Some(InstrumentType::Banyan),
+            "synth" | "synth_lead" | "lead" => Some(InstrumentType::SynthLead),
+            "synth_bass" | "bass" => Some(InstrumentType::SynthBass),
+            "synth_pad" | "pad" => Some(InstrumentType::SynthPad),
+            "synth_chip" | "chiptune" | "chip" => Some(InstrumentType::SynthChip),
+            "electric_guitar" | "eguitar" | "distortion_guitar" => {
+                Some(InstrumentType::ElectricGuitar)
+            }
+            "violin" | "strings" | "bowed" => Some(InstrumentType::Violin),
             _ => None,
         }
     }

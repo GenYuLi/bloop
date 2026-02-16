@@ -367,7 +367,199 @@ create complex flow patterns.
 
 ---
 
-## 11. Common DSP Architecture
+## 11. Synth Lead — Subtractive Synthesis
+
+**Physical basis**: Subtractive synthesis starts with harmonically rich
+waveforms (saw, square) and carves out the desired timbre by filtering away
+unwanted frequencies — the opposite of additive synthesis.
+
+**Algorithm**: Dual-oscillator subtractive synth with ADSR envelope.
+
+```
+osc1 (waveform @ freq) ──┐
+                          ├── mix 50/50 ──► ADSR envelope ──► LP filter ──► effects
+osc2 (waveform @ freq*detune) ─┘
+```
+
+### Oscillator detuning
+
+The second oscillator is detuned by a configurable number of cents.
+This creates a chorusing/thickening effect due to beating between the
+two nearly-identical frequencies.
+
+```
+detune_ratio = 2^(cents / 1200)
+osc2_freq = osc1_freq * detune_ratio
+```
+
+### Presets
+
+| Preset | Waveform | ADSR | Filter | Effects | Character |
+|--------|----------|------|--------|---------|-----------|
+| Lead | Square | 0.01/0.1/0.7/0.3 | LP 3 kHz | Chorus + Delay | Bright, punchy |
+| Bass | Saw | 0.005/0.1/0.8/0.1 | LP 800 Hz | — | Deep, warm |
+| Pad | Saw | 0.3/0.2/0.6/1.0 | LP 2 kHz | Chorus + Reverb | Lush, slow |
+| Chiptune | Square | 0.001/0.05/0.9/0.05 | LP 8 kHz | — | Sharp, 8-bit |
+
+---
+
+## 12. Electric Guitar — Pickup & Distortion
+
+**Physical basis**: An electric guitar is a solid-body instrument where
+string vibrations are converted to electrical signals by magnetic pickups.
+The pickup emphasizes a resonant peak around 2-4 kHz (depending on pickup
+type), and the signal is then processed through amplifiers and effects.
+
+**Algorithm**: Karplus-Strong strings (reusing the acoustic guitar engine)
+→ pickup EQ → distortion → delay → reverb.
+
+```
+Guitar strings (KS) ──► Pickup EQ (peaking 2.5 kHz, +6 dB)
+                                       │
+                               ┌───────▼────────┐
+                               │   Distortion    │
+                               │  tanh(x * 8.0)  │
+                               └───────┬────────┘
+                                       │
+                               ┌───────▼────────┐
+                               │   Delay 300ms   │
+                               │   fb=0.3        │
+                               └───────┬────────┘
+                                       │
+                               ┌───────▼────────┐
+                               │  Reverb d=1.5s  │
+                               └───────┬────────┘
+                                       │
+                                     output
+```
+
+### Single-coil pickup model
+
+A peaking EQ filter at 2.5 kHz (Q=2, +6 dB) simulates the resonant
+response of a single-coil pickup. Real pickups have an inductance and
+capacitance that forms a resonant circuit at this frequency.
+
+---
+
+## 13. Bowed String — Digital Waveguide Model
+
+**Physical basis**: A bow drawn across a string maintains vibration through
+a "stick-slip" mechanism. When the bow sticks to the string, both move
+together; when the restoring force exceeds friction, the string slips and
+snaps back. This alternation (Helmholtz motion) sustains the tone
+continuously as long as the bow is in contact.
+
+**Algorithm**: Smith (1986) digital waveguide bowed string.
+
+```
+         bow velocity
+              │
+              ▼
+         ┌────────┐
+    ┌───►│Friction│◄───┐
+    │    │ curve  │    │
+    │    └───┬────┘    │
+    │        │ force   │
+    │        ▼         │
+  upper   inject    lower
+  delay   into      delay
+  line    both      line
+  (nut)   lines    (bridge) ──► body resonance ──► output
+    │                  │
+    └── reflect ◄──────┘
+```
+
+### Nonlinear friction model (Friedlander approximation)
+
+```
+Δv = bow_velocity - string_velocity
+friction(Δv) = bow_force * Δv * exp(-a * Δv²)
+```
+
+where `a ≈ 100` controls the friction curve shape. The peak of
+`x * exp(-a*x²)` occurs at `x = 1/√(2a)` — this is the
+maximum static friction before slip occurs.
+
+### Violin body resonance
+
+3 bandpass filters model the major resonance peaks:
+
+| Frequency | Q | Gain | Physical origin |
+|-----------|---|------|-----------------|
+| 280 Hz | 3.0 | 0.35 | Air resonance (f-holes) |
+| 580 Hz | 2.5 | 0.35 | Body plate mode |
+| 1000 Hz | 2.0 | 0.20 | Bridge resonance |
+
+### Ensemble
+
+8-voice polyphony with chorus (rate 0.8 Hz, depth 2 ms) and
+reverb (decay 2.0 s) for a lush string section sound.
+
+---
+
+## 14. Effects Chain
+
+All new instruments include an optional built-in effects chain:
+Distortion → Chorus → Delay → Reverb.
+
+### 14.1 Distortion (Waveshaping)
+
+Soft clipping via hyperbolic tangent:
+
+```
+output = tanh(input * drive)
+```
+
+`drive=1` is clean; `drive=20` is heavy distortion. A post-distortion
+one-pole filter controls brightness (tone). The `tanh` function smoothly
+limits the signal to ±1, producing even and odd harmonics.
+
+### 14.2 Chorus (Modulated Delay)
+
+A short delay line (~7 ms) whose read position is modulated by a sine LFO:
+
+```
+read_pos = base_delay + depth * sin(2π * rate * t)
+```
+
+The varying delay creates a detuned copy that, mixed with the dry signal,
+produces a thickening/chorusing effect. Typical settings: rate 0.5-3 Hz,
+depth 1-5 ms.
+
+### 14.3 Delay (Feedback Echo)
+
+A simple feedback delay line:
+
+```
+delayed = delay_line.read()
+delay_line.write(input + feedback * delayed)
+output = dry + wet * delayed
+```
+
+Feedback < 1.0 ensures the echoes decay; higher values produce longer
+echo tails. Typical: 200-500 ms, feedback 0.2-0.5.
+
+### 14.4 Reverb (Schroeder)
+
+Classic Schroeder reverb architecture: 4 parallel comb filters feeding
+2 series allpass filters.
+
+```
+input ──┬──► Comb 1 (1116) ──┐
+        ├──► Comb 2 (1188) ──┤
+        ├──► Comb 3 (1277) ──┼──► sum ──► Allpass 1 (225) ──► Allpass 2 (556) ──► output
+        └──► Comb 4 (1356) ──┘
+```
+
+- **Comb filters**: create echo density. Prime-length delays avoid
+  metallic coloration. Each comb includes a one-pole damping filter.
+- **Allpass filters**: add diffusion (smear transients) without changing
+  the spectral balance.
+- Feedback is derived from decay time: `fb = exp(-3 * delay_time / decay)`
+
+---
+
+## 15. Common DSP Architecture
 
 All instruments in Bloop implement the `Instrument` trait:
 
@@ -387,7 +579,7 @@ low latency. The `Player` mixes all tracks, applies per-track EQ
 
 ---
 
-## 12. References
+## 16. References
 
 1. Karplus, K. & Strong, A. (1983). "Digital Synthesis of Plucked-String
    and Drum Timbres." *Computer Music Journal*, 7(2), 43-55.
@@ -414,3 +606,14 @@ low latency. The `Player` mixes all tracks, applies per-track EQ
 
 8. Fletcher, N.H. & Rossing, T.D. (1998). *The Physics of Musical
    Instruments.* 2nd ed. Springer.
+
+9. Smith, J.O. (1986). "Efficient Simulation of the Reed-Bore and
+   Bow-String Mechanisms." *Proc. International Computer Music
+   Conference*, pp. 275-280.
+
+10. Schroeder, M.R. (1962). "Natural Sounding Artificial Reverberation."
+    *Journal of the Audio Engineering Society*, 10(3), 219-223.
+
+11. Friedlander, F.G. (1953). "On the oscillations of a bowed string."
+    *Mathematical Proceedings of the Cambridge Philosophical Society*,
+    49(3), 516-530.

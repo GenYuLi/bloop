@@ -11,6 +11,9 @@ use crate::synth::nature::vegetation::Vegetation;
 use crate::synth::nature::wind::Wind;
 use crate::synth::rain::Rain;
 use crate::synth::sampler::Sampler;
+use crate::synth::bowed_string::BowedStringEnsemble;
+use crate::synth::electric_guitar::ElectricGuitar;
+use crate::synth::synth_lead::SynthLead;
 use crate::synth::water_drop::WaterDrop;
 
 /// Plays a Song by advancing through time, triggering instrument events,
@@ -82,6 +85,12 @@ impl Player {
                 InstrumentType::Leaves => Box::new(Vegetation::leaves(sample_rate)),
                 InstrumentType::BigTree => Box::new(Vegetation::big_tree(sample_rate)),
                 InstrumentType::Banyan => Box::new(Vegetation::banyan(sample_rate)),
+                InstrumentType::SynthLead => Box::new(SynthLead::lead(sample_rate)),
+                InstrumentType::SynthBass => Box::new(SynthLead::bass(sample_rate)),
+                InstrumentType::SynthPad => Box::new(SynthLead::pad(sample_rate)),
+                InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
+                InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
+                InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),
                 InstrumentType::AudioFile(path) => {
                     // Load audio file into buffer for direct playback
                     match import::load_audio_file(path) {

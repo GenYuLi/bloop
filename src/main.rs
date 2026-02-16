@@ -20,6 +20,9 @@ use bloop::synth::nature::leaf_drop::LeafDrop;
 use bloop::synth::nature::vegetation::Vegetation;
 use bloop::synth::nature::wind::Wind;
 use bloop::synth::rain::Rain;
+use bloop::synth::bowed_string::BowedStringEnsemble;
+use bloop::synth::electric_guitar::ElectricGuitar;
+use bloop::synth::synth_lead::SynthLead;
 use bloop::synth::water_drop::WaterDrop;
 use bloop::tui::app::App;
 
@@ -111,6 +114,8 @@ fn print_help() {
     println!("INSTRUMENTS:");
     println!("  guitar, piano, drums, water, rain");
     println!("  wind, leaf, grass, leaves, tree, banyan");
+    println!("  synth/lead, bass, pad, chiptune");
+    println!("  eguitar, violin/strings");
     println!();
     println!("ANALYSIS MODES:");
     println!("  fft         Frequency spectrum (exports CSV)");
@@ -147,6 +152,12 @@ fn play_instrument_test(
         InstrumentType::Leaves => Box::new(Vegetation::leaves(sr)),
         InstrumentType::BigTree => Box::new(Vegetation::big_tree(sr)),
         InstrumentType::Banyan => Box::new(Vegetation::banyan(sr)),
+        InstrumentType::SynthLead => Box::new(SynthLead::lead(sr)),
+        InstrumentType::SynthBass => Box::new(SynthLead::bass(sr)),
+        InstrumentType::SynthPad => Box::new(SynthLead::pad(sr)),
+        InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sr)),
+        InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sr)),
+        InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sr)),
         InstrumentType::Sampler(_) | InstrumentType::AudioFile(_) => {
             eprintln!("Use 'bloop play <file>' for audio files");
             return Ok(());

@@ -46,6 +46,12 @@ impl<'a> Widget for InstrumentPanelView<'a> {
             InstrumentType::Leaves => "Wind: Leaves (Flutter)".to_string(),
             InstrumentType::BigTree => "Wind: Big Tree (Whoosh)".to_string(),
             InstrumentType::Banyan => "Wind: Banyan (Aeolian Tones)".to_string(),
+            InstrumentType::SynthLead => "Synth Lead (Square)".to_string(),
+            InstrumentType::SynthBass => "Synth Bass (Saw)".to_string(),
+            InstrumentType::SynthPad => "Synth Pad (Saw)".to_string(),
+            InstrumentType::SynthChip => "Synth Chiptune (Square)".to_string(),
+            InstrumentType::ElectricGuitar => "Electric Guitar (KS + Distortion)".to_string(),
+            InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
         };
 
         let lines = vec![
@@ -142,6 +148,39 @@ impl<'a> Widget for InstrumentPanelView<'a> {
                 Line::from("  Range: 200-4000 Hz (full)"),
                 Line::from("  Whistle: 780/1150/1620 Hz"),
                 Line::from("  Aeolian tones at high wind"),
+            ],
+            InstrumentType::SynthLead => vec![
+                Line::from("  Waveform: Square (dual osc)"),
+                Line::from("  ADSR: 0.01/0.1/0.7/0.3"),
+                Line::from("  Filter: LP 3kHz"),
+                Line::from("  FX: Chorus + Delay"),
+            ],
+            InstrumentType::SynthBass => vec![
+                Line::from("  Waveform: Saw (dual osc)"),
+                Line::from("  ADSR: 0.005/0.1/0.8/0.1"),
+                Line::from("  Filter: LP 800Hz"),
+            ],
+            InstrumentType::SynthPad => vec![
+                Line::from("  Waveform: Saw (wide detune)"),
+                Line::from("  ADSR: 0.3/0.2/0.6/1.0"),
+                Line::from("  Filter: LP 2kHz"),
+                Line::from("  FX: Chorus + Reverb"),
+            ],
+            InstrumentType::SynthChip => vec![
+                Line::from("  Waveform: Square (pure)"),
+                Line::from("  ADSR: 0.001/0.05/0.9/0.05"),
+                Line::from("  Filter: LP 8kHz"),
+            ],
+            InstrumentType::ElectricGuitar => vec![
+                Line::from("  Model: Karplus-Strong + Pickup"),
+                Line::from("  Pickup: Peaking 2.5kHz +6dB"),
+                Line::from("  FX: Distortion (8) + Delay + Reverb"),
+            ],
+            InstrumentType::Violin => vec![
+                Line::from("  Model: Waveguide bowed string"),
+                Line::from("  Body: 280/580/1000 Hz resonance"),
+                Line::from("  Voices: 8 polyphony"),
+                Line::from("  FX: Chorus + Reverb"),
             ],
         };
 
