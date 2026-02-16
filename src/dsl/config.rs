@@ -65,24 +65,21 @@ pub fn load_song_from_toml(toml_str: &str) -> Result<Song, String> {
             track.instrument_params = params.clone();
         }
 
-        // Parse events from notes or pattern string
+        // Parse events directly from notes or pattern string
         let content = match instrument {
             InstrumentType::Drums => tc.pattern.as_deref().unwrap_or(""),
             _ => tc.notes.as_deref().unwrap_or(""),
         };
 
-        track.events = crate::dsl::parser::parse_bloop(&format!(
-            "@tempo {}\ntrack tmp {} {{\n{}\n}}",
-            tempo,
-            tc.instrument,
-            content
-        ))
-        .map_err(|e| format!("Error in track '{}': {}", tc.name, e))?
-        .tracks
-        .into_iter()
-        .next()
-        .map(|t| t.events)
-        .unwrap_or_default();
+        track.events = if content.is_empty() {
+            Vec::new()
+        } else {
+            match instrument {
+                InstrumentType::Drums => crate::dsl::parser::parse_drum_events(content),
+                _ => crate::dsl::parser::parse_melodic_events(content),
+            }
+            .map_err(|e| format!("Error in track '{}': {}", tc.name, e))?
+        };
 
         song.add_track(track);
     }

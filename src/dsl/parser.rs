@@ -1,3 +1,4 @@
+use crate::dsl::token::{suggest_closest, KNOWN_CHORD_QUALITIES, KNOWN_DRUM_SYMBOLS, KNOWN_INSTRUMENTS};
 use crate::sequencer::event::NoteEvent;
 use crate::sequencer::note::{chord_symbol_to_notes, note_name_to_midi, Duration};
 use crate::sequencer::song::{Song, TimeSignature};
@@ -7,12 +8,15 @@ use crate::synth::drums;
 /// Parse a complete .bloop file into a Song.
 pub fn parse_bloop(input: &str) -> Result<Song, String> {
     let mut song = Song::new(120.0); // default tempo
+    let lines: Vec<&str> = input.lines().collect();
+    let mut line_num = 0;
 
-    for (line_num, line) in input.lines().enumerate() {
-        let trimmed = line.trim();
+    while line_num < lines.len() {
+        let trimmed = lines[line_num].trim();
 
         // Skip empty lines and comments
         if trimmed.is_empty() || trimmed.starts_with('#') {
+            line_num += 1;
             continue;
         }
 
@@ -25,6 +29,7 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
                 .parse::<f32>()
                 .map_err(|_| format!("Line {}: invalid tempo value", line_num + 1))?;
             song.tempo = val;
+            line_num += 1;
             continue;
         }
 
@@ -43,14 +48,20 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
                     denominator: den,
                 };
             }
+            line_num += 1;
             continue;
         }
 
         // Track definition: "track <name> <instrument> { ... }"
         if trimmed.starts_with("track ") {
-            let track = parse_track_block(trimmed, input, line_num)?;
+            let beats_per_bar = song.time_signature.numerator as f32;
+            let (track, end_line) = parse_track_block(trimmed, input, line_num, beats_per_bar)?;
             song.add_track(track);
+            line_num = end_line + 1;
+            continue;
         }
+
+        line_num += 1;
     }
 
     Ok(song)
@@ -58,7 +69,8 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
 
 /// Parse a track block (may span multiple lines).
 /// Format: track <name> <instrument> { <events> }
-fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> Result<Track, String> {
+/// Returns the parsed Track and the line number of the closing `}`.
+fn parse_track_block(first_line: &str, full_input: &str, start_line: usize, beats_per_bar: f32) -> Result<(Track, usize), String> {
     // Parse "track <name> <instrument> {"
     let parts: Vec<&str> = first_line.splitn(4, ' ').collect();
     if parts.len() < 3 {
@@ -71,22 +83,30 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
     let name = parts[1].to_string();
     let instrument_str = parts[2].trim_end_matches('{').trim();
     let instrument = InstrumentType::from_str(instrument_str).ok_or_else(|| {
+        let suggestion = suggest_closest(instrument_str, KNOWN_INSTRUMENTS, 3)
+            .map(|s| format!(" (did you mean '{}'?)", s))
+            .unwrap_or_default();
         format!(
-            "Line {}: unknown instrument '{}'",
+            "Line {}: unknown instrument '{}'{}",
             start_line + 1,
-            instrument_str
+            instrument_str,
+            suggestion,
         )
     })?;
 
     let mut track = Track::new(name, instrument.clone());
+    let mut transpose: i8 = 0;
+    let mut ambient_duration_beats: Option<f32> = None;
 
     // Collect content between { and }
     let mut content = String::new();
     let mut found_open = first_line.contains('{');
     let mut found_close = false;
+    let mut end_line = start_line;
 
-    for line in full_input.lines().skip(start_line) {
+    for (offset, line) in full_input.lines().skip(start_line).enumerate() {
         let trimmed = line.trim();
+        let current_line = start_line + offset;
         if trimmed.contains('{') {
             found_open = true;
             // Get content after {
@@ -97,6 +117,7 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
             }
             if trimmed.contains('}') {
                 found_close = true;
+                end_line = current_line;
                 break;
             }
             continue;
@@ -106,6 +127,7 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
                 let before = trimmed.split('}').next().unwrap_or("");
                 content.push_str(before);
                 found_close = true;
+                end_line = current_line;
                 break;
             }
             // Strip comments
@@ -126,13 +148,13 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
         ));
     }
 
-    // Extract @param directives from whitespace-separated tokens
-    // Format: @param <key> <value> — consumes three consecutive tokens
+    // Extract @directives from whitespace-separated tokens
     let mut clean_tokens: Vec<&str> = Vec::new();
     let tokens: Vec<&str> = content.split_whitespace().collect();
     let mut i = 0;
     while i < tokens.len() {
         if tokens[i] == "@param" {
+            // @param <key> <value> — consumes three tokens
             if i + 2 >= tokens.len() {
                 return Err(format!(
                     "Line {}: @param requires key and value (e.g. @param brightness 0.7)",
@@ -149,6 +171,53 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
             })?;
             track.instrument_params.insert(key.to_string(), val);
             i += 3;
+        } else if tokens[i] == "@volume" {
+            // @volume <value> — consumes two tokens
+            if i + 1 >= tokens.len() {
+                return Err(format!(
+                    "Line {}: @volume requires a value (e.g. @volume 0.7)",
+                    start_line + 1
+                ));
+            }
+            let val_str = tokens[i + 1];
+            track.volume = val_str.parse::<f32>().map_err(|_| {
+                format!(
+                    "Line {}: invalid @volume value '{}'",
+                    start_line + 1, val_str
+                )
+            })?;
+            i += 2;
+        } else if tokens[i] == "@transpose" {
+            // @transpose <+/-N> — semitone offset, consumes two tokens
+            if i + 1 >= tokens.len() {
+                return Err(format!(
+                    "Line {}: @transpose requires a value (e.g. @transpose +2)",
+                    start_line + 1
+                ));
+            }
+            let val_str = tokens[i + 1];
+            transpose = val_str.parse::<i8>().map_err(|_| {
+                format!(
+                    "Line {}: invalid @transpose value '{}' (expected integer like +2 or -3)",
+                    start_line + 1, val_str
+                )
+            })?;
+            i += 2;
+        } else if tokens[i] == "@duration" {
+            // @duration <Nbars> or <Nbeats> — for ambient tracks
+            if i + 1 >= tokens.len() {
+                return Err(format!(
+                    "Line {}: @duration requires a value (e.g. @duration 8bars or @duration 32beats)",
+                    start_line + 1
+                ));
+            }
+            let val_str = tokens[i + 1];
+            ambient_duration_beats = Some(parse_ambient_duration(val_str, beats_per_bar)
+                .ok_or_else(|| format!(
+                    "Line {}: invalid @duration value '{}' (expected Nbars or Nbeats, e.g. 8bars, 32beats)",
+                    start_line + 1, val_str
+                ))?);
+            i += 2;
         } else {
             clean_tokens.push(tokens[i]);
             i += 1;
@@ -156,35 +225,67 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
     }
     let clean_content = clean_tokens.join(" ");
 
+    // Expand repeat markers: [: ... :] xN
+    let expanded = expand_repeats(&clean_content)
+        .map_err(|e| format!("Line {}: {}", start_line + 1, e))?;
+
     // Parse the content according to instrument type
-    let events = match instrument {
-        InstrumentType::Drums => parse_drum_events(&clean_content)?,
-        _ => parse_melodic_events(&clean_content)?,
+    let mut events = match instrument {
+        InstrumentType::Drums => parse_drum_events(&expanded)?,
+        _ => parse_melodic_events(&expanded)?,
     };
+
+    // If @duration was set and no events were parsed, generate fill events
+    if let Some(total_beats) = ambient_duration_beats {
+        if events.is_empty() {
+            let mut beat = 0.0;
+            while beat < total_beats {
+                let dur = (total_beats - beat).min(4.0); // whole notes
+                events.push(NoteEvent {
+                    beat,
+                    duration_beats: dur,
+                    note: 60, // C4 placeholder for ambient
+                    velocity: 0.8,
+                });
+                beat += dur;
+            }
+        }
+    }
+
+    // Apply @transpose
+    if transpose != 0 {
+        for event in &mut events {
+            let new_note = event.note as i16 + transpose as i16;
+            event.note = new_note.clamp(0, 127) as u8;
+        }
+    }
 
     track.events = events;
     track.sort_events();
-    Ok(track)
+    Ok((track, end_line))
 }
 
 /// Parse melodic events: "C4:q D4:q E4:h | A4:q _:e G4:e"
-fn parse_melodic_events(content: &str) -> Result<Vec<NoteEvent>, String> {
+/// Velocity syntax: C4:q@0.6, C4:q! (accent=1.0), C4:q~ (ghost=0.3)
+/// Uses error recovery: bad tokens are skipped (with 1.0 beat advance) and all errors collected.
+pub fn parse_melodic_events(content: &str) -> Result<Vec<NoteEvent>, String> {
     let mut events = Vec::new();
+    let mut errors = Vec::new();
     let mut current_beat: f32 = 0.0;
 
     // Split by whitespace and bars
     let tokens: Vec<&str> = content.split_whitespace().collect();
 
-    for token in tokens {
-        if token == "|" {
+    for (tok_idx, token) in tokens.iter().enumerate() {
+        if *token == "|" {
             continue; // Bar lines are visual only
         }
 
-        // Rest: "_:duration"
+        // Rest: "_:duration" (supports tied: _:h~q = 3 beats)
         if token.starts_with('_') {
             if let Some(dur_str) = token.strip_prefix("_:") {
-                if let Some(dur) = parse_duration_str(dur_str) {
-                    current_beat += dur.beats();
+                if let Some(dur) = parse_tied_duration(dur_str) {
+                    current_beat += dur;
                 } else {
                     current_beat += 1.0; // default quarter note
                 }
@@ -194,95 +295,382 @@ fn parse_melodic_events(content: &str) -> Result<Vec<NoteEvent>, String> {
             continue;
         }
 
-        // Check for chord symbol (e.g., "Cmaj:h", "Am:q")
-        if let Some((chord_part, dur_str)) = token.rsplit_once(':') {
-            if let Some(dur) = parse_duration_str(dur_str) {
+        // Split note:duration[@velocity]
+        if let Some((chord_part, dur_vel_str)) = token.rsplit_once(':') {
+            // Separate duration from velocity: "q@0.6" → ("q", Some(0.6))
+            let (dur_str, velocity_override) = parse_velocity_suffix(dur_vel_str);
+
+            if let Some(dur) = parse_tied_duration(dur_str) {
                 // Try as a single note first (e.g., "C4")
                 if let Some(midi) = note_name_to_midi(chord_part) {
+                    let velocity = velocity_override.unwrap_or(0.8);
                     events.push(NoteEvent {
                         beat: current_beat,
-                        duration_beats: dur.beats(),
+                        duration_beats: dur,
                         note: midi,
-                        velocity: 0.8,
+                        velocity,
                     });
-                    current_beat += dur.beats();
+                    current_beat += dur;
                 }
-                // Try as chord symbol (e.g., "Cmaj", "Am")
-                else if let Some(notes) = chord_symbol_to_notes(chord_part, 4) {
+                // Try as chord symbol (e.g., "Cmaj", "Am", "C3maj")
+                else if let Some(notes) = {
+                    let (chord_name, octave) = split_chord_octave(chord_part);
+                    chord_symbol_to_notes(&chord_name, octave)
+                } {
+                    let velocity = velocity_override.unwrap_or(0.7);
                     for note in notes {
                         events.push(NoteEvent {
                             beat: current_beat,
-                            duration_beats: dur.beats(),
+                            duration_beats: dur,
                             note,
-                            velocity: 0.7,
+                            velocity,
                         });
                     }
-                    current_beat += dur.beats();
+                    current_beat += dur;
                 } else {
-                    return Err(format!("Unknown note or chord: '{}'", chord_part));
+                    let suggestion = extract_chord_quality(chord_part)
+                        .and_then(|q| suggest_closest(q, KNOWN_CHORD_QUALITIES, 2))
+                        .map(|s| format!(", did you mean '{}'?", s))
+                        .unwrap_or_default();
+                    errors.push(format!(
+                        "Token {}: unknown note or chord '{}' (near: {}){}",
+                        tok_idx + 1,
+                        chord_part,
+                        nearby_context(&tokens, tok_idx),
+                        suggestion,
+                    ));
+                    current_beat += 1.0; // skip with 1 beat
                 }
             } else {
-                return Err(format!("Unknown duration in: '{}'", token));
+                errors.push(format!(
+                    "Token {}: unknown duration '{}' in '{}' (expected w/h/q/e/s or number, near: {})",
+                    tok_idx + 1,
+                    dur_str,
+                    token,
+                    nearby_context(&tokens, tok_idx),
+                ));
+                current_beat += 1.0;
             }
         } else {
-            return Err(format!("Expected note:duration format, got: '{}'", token));
+            errors.push(format!(
+                "Token {}: expected note:duration format, got '{}' (near: {})",
+                tok_idx + 1,
+                token,
+                nearby_context(&tokens, tok_idx),
+            ));
+            current_beat += 1.0;
         }
     }
 
-    Ok(events)
+    if errors.is_empty() {
+        Ok(events)
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 /// Parse drum events: "K _ S _ K _ S _ | H H H H"
-fn parse_drum_events(content: &str) -> Result<Vec<NoteEvent>, String> {
+/// Supports velocity: K! (accent=1.0), S~ (ghost=0.3), K@0.5
+/// Supports duration: K:s, H:e (default=0.5 beats if no duration)
+/// Uses error recovery: bad tokens are skipped and all errors collected.
+pub fn parse_drum_events(content: &str) -> Result<Vec<NoteEvent>, String> {
     let mut events = Vec::new();
+    let mut errors = Vec::new();
     let mut current_beat: f32 = 0.0;
-    let beat_step = 0.5; // Each drum token = eighth note by default
+    let default_step: f32 = 0.5; // Each drum token = eighth note by default
 
     let tokens: Vec<&str> = content.split_whitespace().collect();
 
-    for token in tokens {
-        if token == "|" {
+    for (tok_idx, token) in tokens.iter().enumerate() {
+        if *token == "|" {
             continue;
         }
 
-        if token == "_" {
-            current_beat += beat_step;
+        if *token == "_" {
+            current_beat += default_step;
             continue;
         }
 
-        let (note, vel) = match token {
-            "K" | "k" => (drums::KICK_NOTE, 0.9),
-            "S" | "s" => (drums::SNARE_NOTE, 0.85),
-            "H" | "h" => (drums::HIHAT_CLOSED_NOTE, 0.7),
-            "O" | "o" => (drums::HIHAT_OPEN_NOTE, 0.7),
-            "C" | "c" => (drums::CYMBAL_NOTE, 0.8),
-            other => {
-                return Err(format!(
-                    "Unknown drum symbol: '{}' (use K/S/H/O/C/_)",
-                    other
+        // Check for rest with duration: _:s, _:q etc.
+        if token.starts_with("_:") {
+            if let Some(dur_str) = token.strip_prefix("_:") {
+                let dur = parse_duration_str(dur_str).unwrap_or(default_step);
+                current_beat += dur;
+            }
+            continue;
+        }
+
+        // Check for duration: K:s, H:e etc.
+        let (sym_vel_part, step) = if let Some((sym, dur_str)) = token.split_once(':') {
+            let dur = parse_duration_str(dur_str).unwrap_or(default_step);
+            (sym, dur)
+        } else {
+            (*token, default_step)
+        };
+
+        // Strip velocity suffix from symbol: K!, S~, K@0.5
+        let (sym, vel_override) = parse_drum_velocity(sym_vel_part);
+
+        let (note, default_vel) = match drum_symbol(sym) {
+            Some(nv) => nv,
+            None => {
+                let suggestion = suggest_closest(sym, KNOWN_DRUM_SYMBOLS, 1)
+                    .map(|s| format!(", did you mean '{}'?", s))
+                    .unwrap_or_default();
+                errors.push(format!(
+                    "Token {}: unknown drum symbol '{}' (use K/S/H/O/C/_, near: {}){}",
+                    tok_idx + 1,
+                    sym,
+                    nearby_context(&tokens, tok_idx),
+                    suggestion,
                 ));
+                current_beat += step;
+                continue;
             }
         };
 
         events.push(NoteEvent {
             beat: current_beat,
-            duration_beats: beat_step,
+            duration_beats: step,
             note,
-            velocity: vel,
+            velocity: vel_override.unwrap_or(default_vel),
         });
 
-        current_beat += beat_step;
+        current_beat += step;
     }
 
-    Ok(events)
+    if errors.is_empty() {
+        Ok(events)
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
-fn parse_duration_str(s: &str) -> Option<Duration> {
-    if s.len() == 1 {
-        Duration::from_char(s.chars().next()?)
+/// Parse an ambient duration value: "8bars" → 32.0, "32beats" → 32.0
+fn parse_ambient_duration(s: &str, beats_per_bar: f32) -> Option<f32> {
+    if let Some(n_str) = s.strip_suffix("bars") {
+        let n: f32 = n_str.parse().ok()?;
+        Some(n * beats_per_bar)
+    } else if let Some(n_str) = s.strip_suffix("beats") {
+        n_str.parse().ok()
     } else {
-        None
+        // Try as plain number (beats)
+        s.parse().ok()
     }
+}
+
+/// Expand repeat markers in content: "[: K H S H :] x4" → "K H S H K H S H K H S H K H S H"
+/// Supports nested repeats. Default repeat count is 2 if xN is omitted.
+fn expand_repeats(content: &str) -> Result<String, String> {
+    let mut result = content.to_string();
+
+    // Process from innermost to outermost (repeat until no more markers)
+    loop {
+        // Find the innermost [: ... :] pair (one with no nested [: inside)
+        let open = result.rfind("[:");
+        if open.is_none() {
+            break;
+        }
+        let open = open.unwrap();
+
+        // Find matching :]
+        let close = result[open + 2..].find(":]");
+        if close.is_none() {
+            return Err("Unmatched '[:', missing ':]'".to_string());
+        }
+        let close_abs = open + 2 + close.unwrap();
+
+        // Content between [: and :]
+        let inner = result[open + 2..close_abs].trim().to_string();
+
+        // Look for xN after :]
+        let after_close = &result[close_abs + 2..];
+        let after_trimmed = after_close.trim_start();
+
+        let (repeat_count, consume_len) = if after_trimmed.starts_with('x') || after_trimmed.starts_with('X') {
+            // Parse the number after x
+            let num_start = 1; // skip 'x'
+            let num_str: String = after_trimmed[num_start..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            if num_str.is_empty() {
+                (2usize, 0usize)
+            } else {
+                let n: usize = num_str.parse().unwrap_or(2);
+                // Calculate how much of `after_close` to consume
+                let ws_len = after_close.len() - after_trimmed.len();
+                (n, ws_len + 1 + num_str.len()) // whitespace + 'x' + digits
+            }
+        } else {
+            (2, 0)
+        };
+
+        // Build the expanded content
+        let mut expanded = String::new();
+        for i in 0..repeat_count {
+            if i > 0 {
+                expanded.push(' ');
+            }
+            expanded.push_str(&inner);
+        }
+
+        // Replace in result
+        let end_pos = close_abs + 2 + consume_len;
+        result = format!("{}{}{}", &result[..open], expanded, &result[end_pos..]);
+    }
+
+    // Check for unmatched :]
+    if result.contains(":]") {
+        return Err("Unmatched ':]', missing '[:'".to_string());
+    }
+
+    Ok(result)
+}
+
+/// Parse a possibly tied duration string: "h~q" → 2.0+1.0 = 3.0
+/// Falls back to parse_duration_str for non-tied durations.
+fn parse_tied_duration(s: &str) -> Option<f32> {
+    if s.contains('~') {
+        let mut total = 0.0;
+        for part in s.split('~') {
+            total += parse_duration_str(part)?;
+        }
+        Some(total)
+    } else {
+        parse_duration_str(s)
+    }
+}
+
+/// Parse velocity suffix from a duration string.
+/// "q@0.6" → ("q", Some(0.6)), "q!" → ("q", Some(1.0)), "q~" → ("q", Some(0.3))
+/// "q" → ("q", None)
+fn parse_velocity_suffix(s: &str) -> (&str, Option<f32>) {
+    if let Some(pos) = s.find('@') {
+        let dur_part = &s[..pos];
+        let vel_str = &s[pos + 1..];
+        if let Ok(vel) = vel_str.parse::<f32>() {
+            return (dur_part, Some(vel.clamp(0.0, 1.0)));
+        }
+        (s, None)
+    } else if s.ends_with('!') {
+        (&s[..s.len() - 1], Some(1.0))
+    } else if s.ends_with('~') {
+        (&s[..s.len() - 1], Some(0.3))
+    } else {
+        (s, None)
+    }
+}
+
+/// Parse velocity modifier from a drum symbol: K!, S~, K@0.5
+/// Returns (clean_symbol, velocity_override)
+fn parse_drum_velocity(s: &str) -> (&str, Option<f32>) {
+    if let Some(pos) = s.find('@') {
+        let sym = &s[..pos];
+        let vel_str = &s[pos + 1..];
+        if let Ok(vel) = vel_str.parse::<f32>() {
+            return (sym, Some(vel.clamp(0.0, 1.0)));
+        }
+        (s, None)
+    } else if s.ends_with('!') {
+        (&s[..s.len() - 1], Some(1.0))
+    } else if s.ends_with('~') {
+        (&s[..s.len() - 1], Some(0.3))
+    } else {
+        (s, None)
+    }
+}
+
+/// Extract the chord quality part from a chord symbol (after root note + accidental).
+fn extract_chord_quality(symbol: &str) -> Option<&str> {
+    let bytes = symbol.as_bytes();
+    if bytes.is_empty() { return None; }
+    let mut i = 1; // skip root note letter
+    if i < bytes.len() && (bytes[i] == b'#' || bytes[i] == b'b') {
+        i += 1;
+    }
+    // Skip octave digit if present
+    if i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    let quality = &symbol[i..];
+    if quality.is_empty() { None } else { Some(quality) }
+}
+
+/// Map a drum symbol to (midi_note, default_velocity).
+fn drum_symbol(s: &str) -> Option<(u8, f32)> {
+    match s {
+        "K" | "k" => Some((drums::KICK_NOTE, 0.9)),
+        "S" | "s" => Some((drums::SNARE_NOTE, 0.85)),
+        "H" | "h" => Some((drums::HIHAT_CLOSED_NOTE, 0.7)),
+        "O" | "o" => Some((drums::HIHAT_OPEN_NOTE, 0.7)),
+        "C" | "c" => Some((drums::CYMBAL_NOTE, 0.8)),
+        _ => None,
+    }
+}
+
+/// Split a chord symbol into (quality_symbol, octave).
+/// E.g., "C3maj" → ("Cmaj", 3), "Am7" → ("Am7", 4), "F#5dim" → ("F#dim", 5)
+fn split_chord_octave(symbol: &str) -> (String, u8) {
+    let bytes = symbol.as_bytes();
+    if bytes.is_empty() {
+        return (symbol.to_string(), 4);
+    }
+
+    // Skip root note letter
+    let mut i = 1;
+    // Skip accidental (# or b)
+    if i < bytes.len() && (bytes[i] == b'#' || bytes[i] == b'b') {
+        i += 1;
+    }
+
+    // Check if the next character is a digit (octave number)
+    if i < bytes.len() && bytes[i].is_ascii_digit() {
+        let octave = (bytes[i] - b'0') as u8;
+        // Reconstruct: root + accidental + quality (skipping the digit)
+        let before = &symbol[..i];
+        let after = &symbol[i + 1..];
+        (format!("{}{}", before, after), octave)
+    } else {
+        (symbol.to_string(), 4)
+    }
+}
+
+/// Parse a duration string into beats. Supports:
+/// - Single char: w(4.0), h(2.0), q(1.0), e(0.5), s(0.25)
+/// - Dotted: q.(1.5), h.(3.0) — multiply by 1.5
+/// - Triplet: qt(0.667), et(0.333) — multiply by 2/3
+/// - Numeric: 1.5, 0.333, 3 — direct beat count
+fn parse_duration_str(s: &str) -> Option<f32> {
+    // Try numeric first (e.g. "1.5", "0.333", "16")
+    if let Ok(beats) = s.parse::<f32>() {
+        if beats > 0.0 {
+            return Some(beats);
+        }
+    }
+
+    // Single char duration letter
+    if s.len() == 1 {
+        return Duration::from_char(s.chars().next()?).map(|d| d.beats());
+    }
+
+    // Two-char: dotted (q.) or triplet (qt)
+    if s.len() == 2 {
+        let base_char = s.chars().next()?;
+        let suffix = s.chars().nth(1)?;
+        let base = Duration::from_char(base_char)?.beats();
+        return match suffix {
+            '.' => Some(base * 1.5),
+            't' => Some(base * 2.0 / 3.0),
+            _ => None,
+        };
+    }
+
+    None
+}
+
+/// Return a short context string showing tokens around a given index.
+fn nearby_context(tokens: &[&str], idx: usize) -> String {
+    let start = idx.saturating_sub(1);
+    let end = (idx + 2).min(tokens.len());
+    tokens[start..end].join(" ")
 }
 
 #[cfg(test)]
@@ -316,5 +704,372 @@ track beat drums {
 "#;
         let song = parse_bloop(input).unwrap();
         assert_eq!(song.tracks[0].events.len(), 4); // 4 hits, 4 rests
+    }
+
+    #[test]
+    fn test_split_chord_octave() {
+        assert_eq!(split_chord_octave("Cmaj"), ("Cmaj".into(), 4));
+        assert_eq!(split_chord_octave("C3maj"), ("Cmaj".into(), 3));
+        assert_eq!(split_chord_octave("Am7"), ("Am7".into(), 4));
+        assert_eq!(split_chord_octave("F#5dim"), ("F#dim".into(), 5));
+        assert_eq!(split_chord_octave("Ab3"), ("Ab".into(), 3));
+        assert_eq!(split_chord_octave("Bb2m7"), ("Bbm7".into(), 2));
+    }
+
+    #[test]
+    fn test_multi_track_no_double_parse() {
+        let input = r#"
+@tempo 140
+
+track melody guitar {
+    C4:q D4:q E4:q G4:q |
+}
+
+track bass bass {
+    C2:h E2:h |
+}
+
+track beat drums {
+    K _ S _ |
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tracks.len(), 3);
+        assert_eq!(song.tracks[0].events.len(), 4);
+        assert_eq!(song.tracks[1].events.len(), 2);
+        assert_eq!(song.tracks[2].events.len(), 2);
+    }
+
+    #[test]
+    fn test_chord_octave_in_bloop() {
+        let input = r#"
+track pad pad {
+    C3maj:h Ab5maj:w
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        // C3maj should produce MIDI 48, 52, 55 (C3=48, E3=52, G3=55)
+        assert_eq!(events[0].note, 48);
+        assert_eq!(events[1].note, 52);
+        assert_eq!(events[2].note, 55);
+        // Ab5maj should be at octave 5: Ab5=80, C6=84, Eb6=87
+        assert_eq!(events[3].note, 80);
+        assert_eq!(events[4].note, 84);
+        assert_eq!(events[5].note, 87);
+    }
+
+    #[test]
+    fn test_duration_parsing() {
+        // Basic durations
+        assert_eq!(parse_duration_str("w"), Some(4.0));
+        assert_eq!(parse_duration_str("h"), Some(2.0));
+        assert_eq!(parse_duration_str("q"), Some(1.0));
+        assert_eq!(parse_duration_str("e"), Some(0.5));
+        assert_eq!(parse_duration_str("s"), Some(0.25));
+
+        // Dotted durations
+        assert_eq!(parse_duration_str("q."), Some(1.5));
+        assert_eq!(parse_duration_str("h."), Some(3.0));
+        assert_eq!(parse_duration_str("e."), Some(0.75));
+
+        // Triplet durations
+        let qt = parse_duration_str("qt").unwrap();
+        assert!((qt - 2.0 / 3.0).abs() < 0.001);
+        let et = parse_duration_str("et").unwrap();
+        assert!((et - 1.0 / 3.0).abs() < 0.001);
+
+        // Numeric durations
+        assert_eq!(parse_duration_str("1.5"), Some(1.5));
+        assert_eq!(parse_duration_str("3"), Some(3.0));
+        assert_eq!(parse_duration_str("16"), Some(16.0));
+        assert_eq!(parse_duration_str("0.25"), Some(0.25));
+
+        // Invalid
+        assert_eq!(parse_duration_str("x"), None);
+        assert_eq!(parse_duration_str("qx"), None);
+    }
+
+    #[test]
+    fn test_dotted_notes_in_bloop() {
+        let input = r#"
+track melody guitar {
+    C4:q. D4:e G4:h.
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        assert_eq!(events.len(), 3);
+        assert!((events[0].duration_beats - 1.5).abs() < 0.001); // q. = 1.5
+        assert!((events[1].duration_beats - 0.5).abs() < 0.001); // e = 0.5
+        assert!((events[2].duration_beats - 3.0).abs() < 0.001); // h. = 3.0
+    }
+
+    #[test]
+    fn test_numeric_duration_in_bloop() {
+        let input = r#"
+track melody guitar {
+    C4:1.5 D4:0.5 E4:3
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        assert_eq!(events.len(), 3);
+        assert!((events[0].duration_beats - 1.5).abs() < 0.001);
+        assert!((events[1].duration_beats - 0.5).abs() < 0.001);
+        assert!((events[2].duration_beats - 3.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_multi_bar_rest() {
+        let input = r#"
+track melody guitar {
+    _:16 C4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        assert_eq!(events.len(), 1);
+        assert!((events[0].beat - 16.0).abs() < 0.001); // after 16 beats rest
+    }
+
+    #[test]
+    fn test_transpose_directive() {
+        let input = r#"
+track melody guitar {
+    @transpose +2
+    C4:q D4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        assert_eq!(events[0].note, 62); // C4(60) + 2 = 62
+        assert_eq!(events[1].note, 64); // D4(62) + 2 = 64
+    }
+
+    #[test]
+    fn test_transpose_negative() {
+        let input = r#"
+track melody guitar {
+    @transpose -12
+    C4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tracks[0].events[0].note, 48); // C4(60) - 12 = C3(48)
+    }
+
+    #[test]
+    fn test_ambient_duration_bars() {
+        let input = r#"
+@time 4/4
+track wind_bg wind {
+    @duration 4bars
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        // 4 bars * 4 beats = 16 beats → 4 whole notes
+        assert_eq!(events.len(), 4);
+        let total: f32 = events.iter().map(|e| e.duration_beats).sum();
+        assert!((total - 16.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_ambient_duration_beats() {
+        let input = r#"
+track rain_bg rain {
+    @duration 10beats
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        // 10 beats: 4+4+2 = 3 events
+        assert_eq!(events.len(), 3);
+        let total: f32 = events.iter().map(|e| e.duration_beats).sum();
+        assert!((total - 10.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_expand_repeats() {
+        assert_eq!(expand_repeats("K H S H").unwrap(), "K H S H");
+        assert_eq!(expand_repeats("[: K H :] x3").unwrap(), "K H K H K H");
+        assert_eq!(expand_repeats("[: K S :] x2 H H").unwrap(), "K S K S H H");
+        // Default repeat count is 2
+        assert_eq!(expand_repeats("[: A B :]").unwrap(), "A B A B");
+    }
+
+    #[test]
+    fn test_repeat_in_bloop() {
+        let input = r#"
+track beat drums {
+    [: K _ S _ :] x4
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        // K _ S _ repeated 4 times = 8 hits (4 K + 4 S)
+        assert_eq!(events.len(), 8);
+    }
+
+    #[test]
+    fn test_repeat_melodic() {
+        let input = r#"
+track melody guitar {
+    [: C4:q D4:q :] x2
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        let events = &song.tracks[0].events;
+        assert_eq!(events.len(), 4); // C D C D
+        assert_eq!(events[0].note, 60); // C4
+        assert_eq!(events[1].note, 62); // D4
+        assert_eq!(events[2].note, 60); // C4
+        assert_eq!(events[3].note, 62); // D4
+    }
+
+    #[test]
+    fn test_tie_syntax() {
+        // h~q = 2+1 = 3 beats, single note_on
+        let events = parse_melodic_events("C4:h~q D4:q").unwrap();
+        assert_eq!(events.len(), 2);
+        assert!((events[0].duration_beats - 3.0).abs() < 0.001);
+        assert!((events[0].beat - 0.0).abs() < 0.001);
+        assert!((events[1].beat - 3.0).abs() < 0.001); // starts after tie
+
+        // h~h~h = 6 beats
+        let events = parse_melodic_events("C4:h~h~h").unwrap();
+        assert_eq!(events.len(), 1);
+        assert!((events[0].duration_beats - 6.0).abs() < 0.001);
+
+        // Tie with velocity
+        let events = parse_melodic_events("C4:h~q@0.6").unwrap();
+        assert!((events[0].duration_beats - 3.0).abs() < 0.001);
+        assert!((events[0].velocity - 0.6).abs() < 0.001);
+
+        // Rest with tie: _:h~q = 3 beats rest
+        let events = parse_melodic_events("C4:q _:h~q D4:q").unwrap();
+        assert_eq!(events.len(), 2);
+        assert!((events[0].beat - 0.0).abs() < 0.001);
+        assert!((events[1].beat - 4.0).abs() < 0.001); // 1.0 + 3.0
+    }
+
+    #[test]
+    fn test_volume_directive() {
+        let input = r#"
+track melody guitar {
+    @volume 0.6
+    C4:q D4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert!((song.tracks[0].volume - 0.6).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_velocity_melodic() {
+        let events = parse_melodic_events("C4:q@0.6 D4:q! E4:q~ G4:q").unwrap();
+        assert!((events[0].velocity - 0.6).abs() < 0.001); // @0.6
+        assert!((events[1].velocity - 1.0).abs() < 0.001); // ! = accent
+        assert!((events[2].velocity - 0.3).abs() < 0.001); // ~ = ghost
+        assert!((events[3].velocity - 0.8).abs() < 0.001); // default
+    }
+
+    #[test]
+    fn test_velocity_drums() {
+        let events = parse_drum_events("K! S~ H@0.5 K").unwrap();
+        assert!((events[0].velocity - 1.0).abs() < 0.001); // ! = accent
+        assert!((events[1].velocity - 0.3).abs() < 0.001); // ~ = ghost
+        assert!((events[2].velocity - 0.5).abs() < 0.001); // @0.5
+        assert!((events[3].velocity - 0.9).abs() < 0.001); // default kick vel
+    }
+
+    #[test]
+    fn test_drum_durations() {
+        let events = parse_drum_events("K:s H:s H:s S:e K:q").unwrap();
+        assert!((events[0].duration_beats - 0.25).abs() < 0.001); // s = 0.25
+        assert!((events[1].duration_beats - 0.25).abs() < 0.001);
+        assert!((events[2].duration_beats - 0.25).abs() < 0.001);
+        assert!((events[3].duration_beats - 0.5).abs() < 0.001);  // e = 0.5
+        assert!((events[4].duration_beats - 1.0).abs() < 0.001);  // q = 1.0
+        // Check beat positions
+        assert!((events[0].beat - 0.0).abs() < 0.001);
+        assert!((events[1].beat - 0.25).abs() < 0.001);
+        assert!((events[2].beat - 0.5).abs() < 0.001);
+        assert!((events[3].beat - 0.75).abs() < 0.001);
+        assert!((events[4].beat - 1.25).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_error_messages_have_context() {
+        // Melodic: unknown note
+        let err = parse_melodic_events("C4:q Xmaj:h G4:q").unwrap_err();
+        assert!(err.contains("Token 2"), "should have token index: {}", err);
+        assert!(err.contains("Xmaj"), "should contain bad token: {}", err);
+        assert!(err.contains("near:"), "should have nearby context: {}", err);
+
+        // Melodic: unknown duration
+        let err = parse_melodic_events("C4:q D4:z").unwrap_err();
+        assert!(err.contains("Token 2"), "should have token index: {}", err);
+        assert!(err.contains("duration"), "should mention duration: {}", err);
+
+        // Drum: unknown symbol
+        let err = parse_drum_events("K _ X _ S").unwrap_err();
+        assert!(err.contains("Token 3"), "should have token index: {}", err);
+        assert!(err.contains("'X'"), "should contain bad symbol: {}", err);
+    }
+
+    #[test]
+    fn test_did_you_mean_instrument() {
+        let input = "track melody gitar { C4:q }";
+        let err = parse_bloop(input).unwrap_err();
+        assert!(err.contains("did you mean 'guitar'"), "should suggest guitar: {}", err);
+    }
+
+    #[test]
+    fn test_error_recovery_multiple() {
+        // Multiple errors in one track — all should be reported
+        let err = parse_melodic_events("C4:q BAD:h C4:q ALSOBAD:w").unwrap_err();
+        assert!(err.contains("BAD"), "should report first error: {}", err);
+        assert!(err.contains("ALSOBAD"), "should report second error: {}", err);
+        // Should contain two separate error lines
+        assert!(err.lines().count() >= 2, "should have multiple error lines: {}", err);
+    }
+
+    #[test]
+    fn test_drum_error_recovery() {
+        let err = parse_drum_events("K X S Y K").unwrap_err();
+        assert!(err.contains("'X'"), "should report X error: {}", err);
+        assert!(err.contains("'Y'"), "should report Y error: {}", err);
+    }
+
+    #[test]
+    fn test_did_you_mean_chord() {
+        let err = parse_melodic_events("Cmjr:h").unwrap_err();
+        assert!(err.contains("did you mean 'maj'"), "should suggest maj: {}", err);
+    }
+
+    #[test]
+    fn test_example_demo_bloop() {
+        let input = include_str!("../../examples/demo.bloop");
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tempo, 120.0);
+        assert_eq!(song.tracks.len(), 3);
+    }
+
+    #[test]
+    fn test_example_nature_bloop() {
+        let input = include_str!("../../examples/nature.bloop");
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tempo, 60.0);
+        assert_eq!(song.tracks.len(), 4);
+    }
+
+    #[test]
+    fn test_example_hopes_and_dreams_bloop() {
+        let input = include_str!("../../examples/hopes_and_dreams.bloop");
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tempo, 170.0);
+        assert_eq!(song.tracks.len(), 6);
     }
 }

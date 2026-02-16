@@ -3,12 +3,12 @@
 
 # Gentle wind backdrop
 track wind_bg wind {
-    C4:w  C4:w  C4:w  C4:w  |
-    C4:w  C4:w  C4:w  C4:w  |
+    @duration 8bars
 }
 
 # Raindrops hitting leaves
 track leaf_drops leaf {
+    @volume 0.6
     E5:q  _:e  G5:e  _:q  C5:q  |
     _:e  D5:e  _:q  A4:q  _:q  |
     F5:q  _:e  B4:e  _:q  E5:q  |
@@ -17,12 +17,10 @@ track leaf_drops leaf {
 
 # Grass rustling
 track grass_bg grass {
-    C4:w  C4:w  |
-    C4:w  C4:w  |
+    @duration 4bars
 }
 
 # Banyan tree ambient (with aeolian tones at higher velocity)
 track banyan_ambient banyan {
-    C4:w  C4:w  C4:w  C4:w  |
-    C4:w  C4:w  C4:w  C4:w  |
+    @duration 8bars
 }

@@ -3,24 +3,23 @@
 
 # A simple melody with guitar
 track melody guitar {
+    @volume 0.85
     C4:q  D4:q  E4:q  G4:q  |
     A4:h  _:q   G4:e  E4:e  |
     F4:q  E4:q  D4:q  C4:q  |
     C4:w                     |
 }
 
-# Chord accompaniment
+# Chord accompaniment (with octave control)
 track chords guitar {
-    Cmaj:h   Am:h   |
-    F:h      G:h    |
-    Cmaj:h   Am:h   |
-    F:h      G:h    |
+    @volume 0.6
+    C3maj:h   Am:h   |
+    F:h       G:h    |
+    C3maj:h   Am:h   |
+    F:h       G:h    |
 }
 
-# Drum pattern
+# Drum pattern (with repeat syntax)
 track beat drums {
-    K _ S _ K _ S _ |
-    H H H H H H H H |
-    K _ S _ K K S _ |
-    H H H H H H H H |
+    [: K _ S _ K _ S _ | H H H H H H H H :] x2
 }
