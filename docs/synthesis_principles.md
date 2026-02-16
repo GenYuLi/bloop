@@ -586,15 +586,24 @@ All instruments in Bloop implement the `Instrument` trait:
 trait Instrument: Send + Sync {
     fn note_on(&mut self, note: u8, velocity: f32);
     fn note_off(&mut self, note: u8);
-    fn process(&mut self) -> f32;  // one sample at a time
+    fn process(&mut self) -> f32;
     fn name(&self) -> &str;
     fn set_sample_rate(&mut self, rate: f32);
+    fn process_block(&mut self, output: &mut [f32]) {
+        for sample in output.iter_mut() { *sample = self.process(); }
+    }
 }
 ```
 
-Processing is sample-by-sample (not block-based) for simplicity and
-low latency. The `Player` mixes all tracks, applies per-track EQ
-(10-band graphic) and master EQ, then soft-clips the output.
+The `Player` supports both sample-by-sample (`next_sample()` for TUI/real-time)
+and block-based (`render_block()` with BLOCK_SIZE=64 for offline rendering).
+Block processing reduces vtable call overhead by 64x and enables SIMD
+vectorization in tight loops. The `Player` mixes all tracks, applies per-track
+EQ (10-band graphic) and master EQ, then soft-clips the output.
+
+For polyphonic instruments, the `PolyphonicInstrument<V: Voice>` generic
+wrapper handles voice allocation, per-voice processing, summing, effect chain,
+and output clamping — eliminating boilerplate across instruments.
 
 ---
 
@@ -631,9 +640,10 @@ low latency. The `Player` mixes all tracks, applies per-track EQ
   even harmonics (Yeh et al., 2008). Adding asymmetric soft-clipping
   and a simple tone stack would improve realism significantly.
 
-- **Sample-by-sample processing**: While simple, this prevents SIMD
-  vectorization. Block-based processing (e.g., 64-sample buffers) as
-  recommended by Pirkle (2019) would enable 4-8x speedup on modern CPUs.
+- **Block processing**: Now implemented via `process_block()` with
+  BLOCK_SIZE=64. The default implementation still calls `process()`
+  per-sample; instruments can override for SIMD-optimized paths.
+  Follows Pirkle (2019) recommendations.
 
 - **Rain model**: Our Poisson process follows Ntalampiras (2014) for
   environmental sound synthesis. Adding surface-dependent impact spectra
