@@ -1,5 +1,5 @@
 use crate::dsp::effects::EffectChain;
-use crate::synth::instrument::Instrument;
+use crate::synth::instrument::{Instrument, ParamDescriptor};
 use crate::synth::voice::VoiceAllocator;
 
 /// Trait for a single audio-producing voice in a polyphonic instrument.
@@ -86,6 +86,31 @@ impl<V: Voice + Send + Sync> Instrument for PolyphonicInstrument<V> {
         self.sample_rate = rate;
         for voice in &mut self.voices {
             voice.set_sample_rate(rate);
+        }
+    }
+
+    fn params(&self) -> Vec<ParamDescriptor> {
+        vec![
+            ParamDescriptor {
+                id: "gain", name: "Gain",
+                min: 0.05, max: 1.0, default: 0.25, value: self.gain,
+                unit: "", step: 0.01,
+            },
+        ]
+    }
+
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String> {
+        match id {
+            "gain" => self.gain = value.clamp(0.05, 1.0),
+            _ => return Err(format!("Unknown param: '{}'", id)),
+        }
+        Ok(())
+    }
+
+    fn get_param(&self, id: &str) -> Option<f32> {
+        match id {
+            "gain" => Some(self.gain),
+            _ => None,
         }
     }
 }

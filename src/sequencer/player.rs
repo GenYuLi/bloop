@@ -16,6 +16,65 @@ use crate::synth::electric_guitar::ElectricGuitar;
 use crate::synth::synth_lead::SynthLead;
 use crate::synth::water_drop::WaterDrop;
 
+/// Create an instrument instance for the given type. Returns (instrument, optional audio buffer).
+/// Used by Player::new() and by TUI preview.
+pub fn create_instrument(
+    inst_type: &InstrumentType,
+    sample_rate: f32,
+) -> (Box<dyn Instrument>, Option<Vec<f32>>) {
+    let mut audio_buffer = None;
+    let inst: Box<dyn Instrument> = match inst_type {
+        InstrumentType::Guitar => Box::new(Guitar::new(sample_rate)),
+        InstrumentType::Piano => Box::new(Piano::new(sample_rate)),
+        InstrumentType::Drums => Box::new(DrumKit::new(sample_rate)),
+        InstrumentType::WaterDrop => Box::new(WaterDrop::new(sample_rate)),
+        InstrumentType::Rain => Box::new(Rain::new(sample_rate)),
+        InstrumentType::Sampler(path) => {
+            match import::load_audio_file(path) {
+                Ok(audio_data) => {
+                    let resampled = audio_data.resample(sample_rate as u32);
+                    let mut sampler = Sampler::new(
+                        resampled.samples,
+                        sample_rate,
+                        60,
+                    );
+                    sampler.set_name(format!("Sampler: {}", path));
+                    Box::new(sampler)
+                }
+                Err(e) => {
+                    eprintln!("Warning: Failed to load sample '{}': {}", path, e);
+                    Box::new(WaterDrop::new(sample_rate))
+                }
+            }
+        }
+        InstrumentType::Wind => Box::new(Wind::new(sample_rate)),
+        InstrumentType::LeafDrop => Box::new(LeafDrop::new(sample_rate)),
+        InstrumentType::Grass => Box::new(Vegetation::grass(sample_rate)),
+        InstrumentType::Leaves => Box::new(Vegetation::leaves(sample_rate)),
+        InstrumentType::BigTree => Box::new(Vegetation::big_tree(sample_rate)),
+        InstrumentType::Banyan => Box::new(Vegetation::banyan(sample_rate)),
+        InstrumentType::SynthLead => Box::new(SynthLead::lead(sample_rate)),
+        InstrumentType::SynthBass => Box::new(SynthLead::bass(sample_rate)),
+        InstrumentType::SynthPad => Box::new(SynthLead::pad(sample_rate)),
+        InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
+        InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
+        InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),
+        InstrumentType::AudioFile(path) => {
+            match import::load_audio_file(path) {
+                Ok(audio_data) => {
+                    let resampled = audio_data.resample(sample_rate as u32);
+                    audio_buffer = Some(resampled.samples);
+                }
+                Err(e) => {
+                    eprintln!("Warning: Failed to load audio '{}': {}", path, e);
+                }
+            }
+            Box::new(WaterDrop::new(sample_rate))
+        }
+    };
+    (inst, audio_buffer)
+}
+
 /// Block size for batch audio processing (64 samples = ~1.45ms at 44.1kHz).
 pub const BLOCK_SIZE: usize = 64;
 
@@ -56,59 +115,14 @@ impl Player {
         let mut track_eqs = Vec::new();
 
         for track in &song.tracks {
-            let mut audio_buffer = None;
+            let (mut inst, audio_buffer) = create_instrument(&track.instrument, sample_rate);
 
-            let inst: Box<dyn Instrument> = match &track.instrument {
-                InstrumentType::Guitar => Box::new(Guitar::new(sample_rate)),
-                InstrumentType::Piano => Box::new(Piano::new(sample_rate)),
-                InstrumentType::Drums => Box::new(DrumKit::new(sample_rate)),
-                InstrumentType::WaterDrop => Box::new(WaterDrop::new(sample_rate)),
-                InstrumentType::Rain => Box::new(Rain::new(sample_rate)),
-                InstrumentType::Sampler(path) => {
-                    match import::load_audio_file(path) {
-                        Ok(audio_data) => {
-                            let resampled = audio_data.resample(sample_rate as u32);
-                            let mut sampler = Sampler::new(
-                                resampled.samples,
-                                sample_rate,
-                                60, // C4 as root
-                            );
-                            sampler.set_name(format!("Sampler: {}", path));
-                            Box::new(sampler)
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: Failed to load sample '{}': {}", path, e);
-                            Box::new(WaterDrop::new(sample_rate)) // fallback
-                        }
-                    }
+            // Apply per-track instrument parameter overrides
+            for (param_id, value) in &track.instrument_params {
+                if let Err(e) = inst.set_param(param_id, *value) {
+                    eprintln!("Warning: track '{}': {}", track.name, e);
                 }
-                InstrumentType::Wind => Box::new(Wind::new(sample_rate)),
-                InstrumentType::LeafDrop => Box::new(LeafDrop::new(sample_rate)),
-                InstrumentType::Grass => Box::new(Vegetation::grass(sample_rate)),
-                InstrumentType::Leaves => Box::new(Vegetation::leaves(sample_rate)),
-                InstrumentType::BigTree => Box::new(Vegetation::big_tree(sample_rate)),
-                InstrumentType::Banyan => Box::new(Vegetation::banyan(sample_rate)),
-                InstrumentType::SynthLead => Box::new(SynthLead::lead(sample_rate)),
-                InstrumentType::SynthBass => Box::new(SynthLead::bass(sample_rate)),
-                InstrumentType::SynthPad => Box::new(SynthLead::pad(sample_rate)),
-                InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
-                InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
-                InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),
-                InstrumentType::AudioFile(path) => {
-                    // Load audio file into buffer for direct playback
-                    match import::load_audio_file(path) {
-                        Ok(audio_data) => {
-                            let resampled = audio_data.resample(sample_rate as u32);
-                            audio_buffer = Some(resampled.samples);
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: Failed to load audio '{}': {}", path, e);
-                        }
-                    }
-                    // AudioFile tracks don't use an instrument for synthesis
-                    Box::new(WaterDrop::new(sample_rate)) // placeholder, unused
-                }
-            };
+            }
 
             let inst_idx = instruments.len();
             instruments.push(inst);

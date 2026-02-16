@@ -9,6 +9,7 @@ pub enum AppMode {
     Timeline,
     Mixer,
     InstrumentPanel,
+    Help,
 }
 
 /// Transport state.
@@ -23,6 +24,8 @@ pub enum TransportState {
 pub struct App {
     pub song: Song,
     pub mode: AppMode,
+    /// Previous mode before entering Help (for returning with Esc).
+    pub prev_mode: AppMode,
     pub transport: TransportState,
     pub cursor_beat: f32,
     pub selected_track: usize,
@@ -30,6 +33,10 @@ pub struct App {
     pub cursor_note: u8, // MIDI note under cursor in piano roll
     pub should_quit: bool,
     pub status_message: String,
+    /// Selected parameter index in InstrumentPanel.
+    pub selected_param: usize,
+    /// Channel for sending preview audio to the audio thread.
+    pub preview_tx: Option<std::sync::mpsc::Sender<Vec<f32>>>,
 }
 
 impl App {
@@ -41,6 +48,7 @@ impl App {
         Self {
             song,
             mode: AppMode::Timeline,
+            prev_mode: AppMode::Timeline,
             transport: TransportState::Stopped,
             cursor_beat: 0.0,
             selected_track: 0,
@@ -48,6 +56,8 @@ impl App {
             cursor_note: 60, // C4
             should_quit: false,
             status_message: "Welcome to Bloop! Press '?' for help.".to_string(),
+            selected_param: 0,
+            preview_tx: None,
         }
     }
 
@@ -55,6 +65,7 @@ impl App {
         Self {
             song,
             mode: AppMode::Timeline,
+            prev_mode: AppMode::Timeline,
             transport: TransportState::Stopped,
             cursor_beat: 0.0,
             selected_track: 0,
@@ -62,6 +73,8 @@ impl App {
             cursor_note: 60,
             should_quit: false,
             status_message: String::new(),
+            selected_param: 0,
+            preview_tx: None,
         }
     }
 

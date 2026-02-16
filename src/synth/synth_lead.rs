@@ -2,7 +2,7 @@ use crate::dsp::effects::{Chorus, Delay, EffectChain, Reverb};
 use crate::dsp::envelope::Adsr;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::oscillator::{Oscillator, Waveform};
-use crate::synth::instrument::{midi_to_freq, Instrument};
+use crate::synth::instrument::{midi_to_freq, Instrument, ParamDescriptor};
 use crate::synth::voice::VoiceAllocator;
 
 const MAX_VOICES: usize = 16;
@@ -199,5 +199,78 @@ impl Instrument for SynthLead {
             env.set_sample_rate(rate);
         }
         self.filter.set_params(self.filter_cutoff, self.filter_q, rate);
+    }
+
+    fn params(&self) -> Vec<ParamDescriptor> {
+        vec![
+            ParamDescriptor {
+                id: "detune_cents", name: "Detune",
+                min: 0.0, max: 50.0, default: 8.0, value: self.detune_cents,
+                unit: "cents", step: 0.5,
+            },
+            ParamDescriptor {
+                id: "filter_cutoff", name: "Filter Cutoff",
+                min: 100.0, max: 12000.0, default: 3000.0, value: self.filter_cutoff,
+                unit: "Hz", step: 50.0,
+            },
+            ParamDescriptor {
+                id: "filter_q", name: "Filter Q",
+                min: 0.1, max: 10.0, default: 0.707, value: self.filter_q,
+                unit: "", step: 0.1,
+            },
+            ParamDescriptor {
+                id: "adsr_a", name: "Attack",
+                min: 0.001, max: 2.0, default: 0.01, value: self.adsr_a,
+                unit: "s", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "adsr_d", name: "Decay",
+                min: 0.001, max: 2.0, default: 0.1, value: self.adsr_d,
+                unit: "s", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "adsr_s", name: "Sustain",
+                min: 0.0, max: 1.0, default: 0.7, value: self.adsr_s,
+                unit: "", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "adsr_r", name: "Release",
+                min: 0.01, max: 5.0, default: 0.3, value: self.adsr_r,
+                unit: "s", step: 0.01,
+            },
+        ]
+    }
+
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String> {
+        match id {
+            "detune_cents" => self.detune_cents = value.clamp(0.0, 50.0),
+            "filter_cutoff" => {
+                self.filter_cutoff = value.clamp(100.0, 12000.0);
+                self.filter.set_params(self.filter_cutoff, self.filter_q, self.sample_rate);
+            }
+            "filter_q" => {
+                self.filter_q = value.clamp(0.1, 10.0);
+                self.filter.set_params(self.filter_cutoff, self.filter_q, self.sample_rate);
+            }
+            "adsr_a" => self.adsr_a = value.clamp(0.001, 2.0),
+            "adsr_d" => self.adsr_d = value.clamp(0.001, 2.0),
+            "adsr_s" => self.adsr_s = value.clamp(0.0, 1.0),
+            "adsr_r" => self.adsr_r = value.clamp(0.01, 5.0),
+            _ => return Err(format!("Unknown synth param: '{}'", id)),
+        }
+        Ok(())
+    }
+
+    fn get_param(&self, id: &str) -> Option<f32> {
+        match id {
+            "detune_cents" => Some(self.detune_cents),
+            "filter_cutoff" => Some(self.filter_cutoff),
+            "filter_q" => Some(self.filter_q),
+            "adsr_a" => Some(self.adsr_a),
+            "adsr_d" => Some(self.adsr_d),
+            "adsr_s" => Some(self.adsr_s),
+            "adsr_r" => Some(self.adsr_r),
+            _ => None,
+        }
     }
 }

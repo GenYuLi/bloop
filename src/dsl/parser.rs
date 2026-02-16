@@ -126,10 +126,40 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize) -> R
         ));
     }
 
+    // Extract @param directives from whitespace-separated tokens
+    // Format: @param <key> <value> — consumes three consecutive tokens
+    let mut clean_tokens: Vec<&str> = Vec::new();
+    let tokens: Vec<&str> = content.split_whitespace().collect();
+    let mut i = 0;
+    while i < tokens.len() {
+        if tokens[i] == "@param" {
+            if i + 2 >= tokens.len() {
+                return Err(format!(
+                    "Line {}: @param requires key and value (e.g. @param brightness 0.7)",
+                    start_line + 1
+                ));
+            }
+            let key = tokens[i + 1];
+            let val_str = tokens[i + 2];
+            let val: f32 = val_str.parse().map_err(|_| {
+                format!(
+                    "Line {}: invalid @param value '{}' for key '{}'",
+                    start_line + 1, val_str, key
+                )
+            })?;
+            track.instrument_params.insert(key.to_string(), val);
+            i += 3;
+        } else {
+            clean_tokens.push(tokens[i]);
+            i += 1;
+        }
+    }
+    let clean_content = clean_tokens.join(" ");
+
     // Parse the content according to instrument type
     let events = match instrument {
-        InstrumentType::Drums => parse_drum_events(&content)?,
-        _ => parse_melodic_events(&content)?,
+        InstrumentType::Drums => parse_drum_events(&clean_content)?,
+        _ => parse_melodic_events(&clean_content)?,
     };
 
     track.events = events;

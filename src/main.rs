@@ -12,18 +12,7 @@ use bloop::sequencer::note::note_name_to_midi;
 use bloop::sequencer::player::Player;
 use bloop::sequencer::song::Song;
 use bloop::sequencer::track::{InstrumentType, Track};
-use bloop::synth::drums::{self, DrumKit};
-use bloop::synth::guitar::Guitar;
-use bloop::synth::instrument::Instrument;
-use bloop::synth::piano::Piano;
-use bloop::synth::nature::leaf_drop::LeafDrop;
-use bloop::synth::nature::vegetation::Vegetation;
-use bloop::synth::nature::wind::Wind;
-use bloop::synth::rain::Rain;
-use bloop::synth::bowed_string::BowedStringEnsemble;
-use bloop::synth::electric_guitar::ElectricGuitar;
-use bloop::synth::synth_lead::SynthLead;
-use bloop::synth::water_drop::WaterDrop;
+use bloop::synth::drums;
 use bloop::tui::app::App;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -140,29 +129,11 @@ fn play_instrument_test(
     note_str: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let sr = DEFAULT_SAMPLE_RATE as f32;
-    let mut inst: Box<dyn Instrument> = match instrument_type {
-        InstrumentType::Guitar => Box::new(Guitar::new(sr)),
-        InstrumentType::Piano => Box::new(Piano::new(sr)),
-        InstrumentType::Drums => Box::new(DrumKit::new(sr)),
-        InstrumentType::WaterDrop => Box::new(WaterDrop::new(sr)),
-        InstrumentType::Rain => Box::new(Rain::new(sr)),
-        InstrumentType::Wind => Box::new(Wind::new(sr)),
-        InstrumentType::LeafDrop => Box::new(LeafDrop::new(sr)),
-        InstrumentType::Grass => Box::new(Vegetation::grass(sr)),
-        InstrumentType::Leaves => Box::new(Vegetation::leaves(sr)),
-        InstrumentType::BigTree => Box::new(Vegetation::big_tree(sr)),
-        InstrumentType::Banyan => Box::new(Vegetation::banyan(sr)),
-        InstrumentType::SynthLead => Box::new(SynthLead::lead(sr)),
-        InstrumentType::SynthBass => Box::new(SynthLead::bass(sr)),
-        InstrumentType::SynthPad => Box::new(SynthLead::pad(sr)),
-        InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sr)),
-        InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sr)),
-        InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sr)),
-        InstrumentType::Sampler(_) | InstrumentType::AudioFile(_) => {
-            eprintln!("Use 'bloop play <file>' for audio files");
-            return Ok(());
-        }
-    };
+    if matches!(instrument_type, InstrumentType::Sampler(_) | InstrumentType::AudioFile(_)) {
+        eprintln!("Use 'bloop play <file>' for audio files");
+        return Ok(());
+    }
+    let (mut inst, _) = bloop::sequencer::player::create_instrument(&instrument_type, sr);
 
     let note = note_name_to_midi(note_str).unwrap_or(60);
     println!("Playing {} note {} (MIDI {})...", inst.name(), note_str, note);
@@ -580,6 +551,7 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
 
     use bloop::tui::app::{AppMode, TransportState};
     use bloop::tui::input;
+    use bloop::tui::views::help::HelpView;
     use bloop::tui::views::instrument_panel::InstrumentPanelView;
     use bloop::tui::views::mixer::MixerView;
     use bloop::tui::views::piano_roll::PianoRollView;
@@ -588,6 +560,50 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
     let mut app = match song {
         Some(s) => App::with_song(s),
         None => App::new(),
+    };
+
+    // Set up preview audio channel
+    let (preview_tx, preview_rx) = std::sync::mpsc::channel::<Vec<f32>>();
+    app.preview_tx = Some(preview_tx);
+
+    // Spawn audio preview thread
+    let _preview_engine: Option<bloop::audio::engine::AudioEngine> = {
+        let pos = std::sync::Arc::new(std::sync::Mutex::new((Vec::<f32>::new(), 0usize)));
+        let pos_clone = pos.clone();
+
+        // Start audio engine for preview playback
+        let engine = bloop::audio::engine::AudioEngine::start(move |data: &mut [f32]| {
+            let Ok(mut state) = pos_clone.try_lock() else {
+                data.fill(0.0);
+                return;
+            };
+            for sample in data.iter_mut() {
+                if state.1 < state.0.len() {
+                    *sample = state.0[state.1];
+                    state.1 += 1;
+                } else {
+                    *sample = 0.0;
+                }
+            }
+        });
+
+        match engine {
+            Ok(eng) => {
+                // Spawn thread to receive new preview buffers
+                std::thread::spawn(move || {
+                    while let Ok(buffer) = preview_rx.recv() {
+                        let mut state = pos.lock().unwrap();
+                        state.0 = buffer;
+                        state.1 = 0;
+                    }
+                });
+                Some(eng)
+            }
+            Err(_) => {
+                // No audio device available — preview will show message
+                None
+            }
+        }
     };
 
     // Setup terminal
@@ -614,6 +630,7 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
                 AppMode::PianoRoll => "[2]PianoRoll",
                 AppMode::Mixer => "[3]Mixer",
                 AppMode::InstrumentPanel => "[4]Instrument",
+                AppMode::Help => "[?]Help",
             };
             let transport_str = match app.transport {
                 TransportState::Playing => "▶ Playing",
@@ -648,6 +665,9 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 AppMode::InstrumentPanel => {
                     f.render_widget(InstrumentPanelView::new(&app), chunks[1]);
+                }
+                AppMode::Help => {
+                    f.render_widget(HelpView::new(), chunks[1]);
                 }
             }
 

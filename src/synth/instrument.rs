@@ -1,3 +1,16 @@
+/// Describes an editable parameter on an instrument.
+#[derive(Debug, Clone)]
+pub struct ParamDescriptor {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub default: f32,
+    pub value: f32,
+    pub unit: &'static str,
+    pub step: f32,
+}
+
 /// The core trait for all sound-producing instruments.
 ///
 /// Each instrument processes audio one sample at a time and responds
@@ -24,6 +37,21 @@ pub trait Instrument: Send + Sync {
         for sample in output.iter_mut() {
             *sample = self.process();
         }
+    }
+
+    /// Return descriptors for all editable parameters.
+    fn params(&self) -> Vec<ParamDescriptor> {
+        Vec::new()
+    }
+
+    /// Set a parameter by id. Returns Err if the id is unknown.
+    fn set_param(&mut self, _id: &str, _value: f32) -> Result<(), String> {
+        Err("No editable parameters".to_string())
+    }
+
+    /// Get a parameter value by id.
+    fn get_param(&self, _id: &str) -> Option<f32> {
+        None
     }
 }
 

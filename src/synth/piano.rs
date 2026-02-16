@@ -1,7 +1,7 @@
 use crate::dsp::delay_line::DelayLine;
 use crate::dsp::filter::{AllpassFilter, BiquadFilter, FilterType, OnePole};
 use crate::dsp::noise::NoiseGen;
-use crate::synth::instrument::{midi_to_freq, Instrument};
+use crate::synth::instrument::{midi_to_freq, Instrument, ParamDescriptor};
 
 const MAX_VOICES: usize = 16;
 
@@ -46,12 +46,13 @@ impl Register {
 
     /// Loss coefficient added to OnePole for natural decay rate.
     /// Bass decays slowly; treble decays fast.
+    /// Reduced values for longer sustain (closer to real piano behavior).
     fn loss_coeff(self) -> f32 {
         match self {
-            Register::Bass => 0.02,
-            Register::Tenor => 0.05,
-            Register::Mid => 0.07,
-            Register::Treble => 0.12,
+            Register::Bass => 0.005,
+            Register::Tenor => 0.012,
+            Register::Mid => 0.020,
+            Register::Treble => 0.045,
         }
     }
 
@@ -101,6 +102,7 @@ impl PianoString {
     }
 
     /// Strike this string at the given frequency with commuted excitation.
+    /// `brightness` (0-1) scales the hammer cutoff frequency.
     fn strike(
         &mut self,
         freq: f32,
@@ -108,6 +110,7 @@ impl PianoString {
         register: Register,
         sample_rate: f32,
         rng: &mut NoiseGen,
+        brightness: f32,
     ) {
         // Set up delay line for the target frequency
         self.delay_line = DelayLine::for_frequency(freq, sample_rate);
@@ -122,7 +125,9 @@ impl PianoString {
         let excitation_samples =
             (register.excitation_duration() * sample_rate) as usize;
         let (cutoff_lo, cutoff_hi) = register.hammer_cutoff_range();
-        let hammer_cutoff = cutoff_lo + (cutoff_hi - cutoff_lo) * velocity;
+        // Brightness scales the effective hammer hardness (0=mellow, 1=bright)
+        let brightness_scale = 0.5 + brightness; // 0.5x to 1.5x
+        let hammer_cutoff = (cutoff_lo + (cutoff_hi - cutoff_lo) * velocity) * brightness_scale;
 
         // Hammer filter (LP shapes brightness based on velocity)
         let mut hammer_lp =
@@ -151,10 +156,11 @@ impl PianoString {
             let hammered = hammer_lp.process(excite);
 
             // Apply soundboard resonance (commuted)
-            let sb = sb_filters[0].process(hammered) * 0.3
-                + sb_filters[1].process(hammered) * 0.25
-                + sb_filters[2].process(hammered) * 0.15
-                + hammered * 0.5; // keep some direct signal
+            // Increased resonance weights for richer body
+            let sb = sb_filters[0].process(hammered) * 0.35
+                + sb_filters[1].process(hammered) * 0.30
+                + sb_filters[2].process(hammered) * 0.20
+                + hammered * 0.55; // keep some direct signal
 
             self.delay_line.write(sb);
         }
@@ -177,12 +183,14 @@ impl PianoString {
         let filtered = self.loss_filter.process(dispersed);
 
         // Feed back (slight attenuation for overall energy loss)
-        self.delay_line.write(filtered * 0.9995);
+        // Increased from 0.9995 to 0.99985 for longer sustain
+        self.delay_line.write(filtered * 0.99985);
 
         self.sample_count += 1;
 
         // Deactivate when energy is negligible
-        if self.sample_count > 2000 && output.abs() < 0.00005 {
+        // Lowered threshold and raised minimum samples for longer sustain
+        if self.sample_count > 8000 && output.abs() < 0.000005 {
             self.active = false;
         }
 
@@ -218,7 +226,7 @@ impl PianoKey {
         }
     }
 
-    fn strike(&mut self, note: u8, velocity: f32, sample_rate: f32) {
+    fn strike(&mut self, note: u8, velocity: f32, sample_rate: f32, brightness: f32) {
         let register = Register::from_note(note);
         let base_freq = midi_to_freq(note);
         self.string_count = register.string_count() as u8;
@@ -230,7 +238,7 @@ impl PianoKey {
         for i in 0..self.string_count as usize {
             let cents_offset = detune_cents[i];
             let freq = base_freq * 2.0f32.powf(cents_offset / 1200.0);
-            self.strings[i].strike(freq, velocity, register, sample_rate, &mut rng);
+            self.strings[i].strike(freq, velocity, register, sample_rate, &mut rng, brightness);
         }
 
         self.note = note;
@@ -258,8 +266,8 @@ impl PianoKey {
             self.active = false;
         }
 
-        // Normalize by number of strings
-        out / count as f32
+        // Normalize by sqrt of string count (preserves more energy than linear division)
+        out / (count as f32).sqrt()
     }
 
     fn damp(&mut self) {
@@ -292,6 +300,10 @@ pub struct Piano {
     sustain_pedal: bool,
     /// Notes waiting to be damped when sustain pedal is released.
     sustained_notes: Vec<u8>,
+    /// Output gain scaling (default 0.40)
+    pub output_gain: f32,
+    /// Brightness control: 0=mellow, 1=bright (default 0.5)
+    pub brightness: f32,
 }
 
 impl Piano {
@@ -301,6 +313,8 @@ impl Piano {
             sample_rate,
             sustain_pedal: false,
             sustained_notes: Vec::new(),
+            output_gain: 0.40,
+            brightness: 0.5,
         }
     }
 
@@ -340,11 +354,12 @@ impl Piano {
 impl Instrument for Piano {
     fn note_on(&mut self, note: u8, velocity: f32) {
         let sr = self.sample_rate;
+        let brightness = self.brightness;
 
         let idx = self.allocate_voice(note);
 
         // Strike the voice (string_count is set inside strike based on register)
-        self.voices[idx].strike(note, velocity, sr);
+        self.voices[idx].strike(note, velocity, sr, brightness);
     }
 
     fn note_off(&mut self, note: u8) {
@@ -367,7 +382,7 @@ impl Instrument for Piano {
             out += voice.process();
         }
         // Scale down to prevent clipping with many simultaneous voices
-        out * 0.25
+        out * self.output_gain
     }
 
     fn name(&self) -> &str {
@@ -376,5 +391,37 @@ impl Instrument for Piano {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+    }
+
+    fn params(&self) -> Vec<ParamDescriptor> {
+        vec![
+            ParamDescriptor {
+                id: "output_gain", name: "Output Gain",
+                min: 0.1, max: 1.0, default: 0.40, value: self.output_gain,
+                unit: "", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "brightness", name: "Brightness",
+                min: 0.0, max: 1.0, default: 0.5, value: self.brightness,
+                unit: "", step: 0.01,
+            },
+        ]
+    }
+
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String> {
+        match id {
+            "output_gain" => self.output_gain = value.clamp(0.1, 1.0),
+            "brightness" => self.brightness = value.clamp(0.0, 1.0),
+            _ => return Err(format!("Unknown piano param: '{}'", id)),
+        }
+        Ok(())
+    }
+
+    fn get_param(&self, id: &str) -> Option<f32> {
+        match id {
+            "output_gain" => Some(self.output_gain),
+            "brightness" => Some(self.brightness),
+            _ => None,
+        }
     }
 }

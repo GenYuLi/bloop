@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use serde::Deserialize;
 
 use crate::sequencer::song::{Song, TimeSignature};
@@ -30,6 +31,8 @@ pub struct TrackConfig {
     pub notes: Option<String>,
     pub pattern: Option<String>, // for drums
     pub volume: Option<f32>,
+    /// Instrument parameter overrides: [tracks.params]
+    pub params: Option<HashMap<String, f32>>,
 }
 
 /// Load a Song from a TOML string.
@@ -56,6 +59,11 @@ pub fn load_song_from_toml(toml_str: &str) -> Result<Song, String> {
 
         let mut track = Track::new(tc.name.clone(), instrument.clone());
         track.volume = tc.volume.unwrap_or(0.8);
+
+        // Apply instrument parameter overrides
+        if let Some(ref params) = tc.params {
+            track.instrument_params = params.clone();
+        }
 
         // Parse events from notes or pattern string
         let content = match instrument {

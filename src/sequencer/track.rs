@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use crate::sequencer::event::NoteEvent;
 
 /// The type of instrument assigned to this track.
@@ -75,6 +76,8 @@ pub struct Track {
     /// Per-track EQ settings (10 bands, gains in dB).
     /// None means flat (no EQ applied).
     pub eq_gains: Option<[f32; 10]>,
+    /// Per-track instrument parameter overrides.
+    pub instrument_params: HashMap<String, f32>,
 }
 
 impl Track {
@@ -85,6 +88,7 @@ impl Track {
             events: Vec::new(),
             volume: 0.8,
             eq_gains: None,
+            instrument_params: HashMap::new(),
         }
     }
 

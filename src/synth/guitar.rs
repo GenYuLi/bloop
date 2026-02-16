@@ -1,7 +1,7 @@
 use crate::dsp::delay_line::DelayLine;
 use crate::dsp::filter::{BiquadFilter, FilterType, OnePole};
 use crate::dsp::noise::NoiseGen;
-use crate::synth::instrument::{midi_to_freq, Instrument};
+use crate::synth::instrument::{midi_to_freq, Instrument, ParamDescriptor};
 
 const MAX_VOICES: usize = 6; // A guitar has 6 strings
 
@@ -21,6 +21,10 @@ struct GuitarString {
     sample_count: u64,
     note: u8,
     active: bool,
+    /// Feedback coefficient for the delay line (controls sustain)
+    feedback: f32,
+    /// KS averaging blend: weight for current sample vs previous
+    ks_blend: f32,
 }
 
 impl GuitarString {
@@ -32,15 +36,21 @@ impl GuitarString {
             note: 0,
             active: false,
             sample_count: 0,
+            feedback: 0.9997,
+            ks_blend: 0.55,
         }
     }
 
-    fn pluck(&mut self, note: u8, velocity: f32, sample_rate: f32) {
+    fn pluck(&mut self, note: u8, velocity: f32, sample_rate: f32, feedback: f32, ks_blend: f32) {
         let freq = midi_to_freq(note);
         self.delay_line = DelayLine::for_frequency(freq, sample_rate);
 
+        self.feedback = feedback;
+        self.ks_blend = ks_blend;
+
         // Higher notes get more damping (strings lose energy faster at high frequencies)
-        let brightness = 0.05 + 0.15 * (1.0 - note as f32 / 127.0);
+        // Reduced range (0.02-0.08) for longer sustain
+        let brightness = 0.02 + 0.06 * (1.0 - note as f32 / 127.0);
         self.damping_filter = OnePole::new(brightness);
         self.prev_sample = 0.0;
 
@@ -70,22 +80,21 @@ impl GuitarString {
         let output = self.delay_line.read();
 
         // Classic Karplus-Strong: two-point averaging filter
-        // y[n] = 0.5 * (x[n] + x[n-1])
-        // This naturally attenuates high frequencies faster than low ones,
-        // simulating how real strings lose energy.
-        let averaged = 0.5 * (output + self.prev_sample);
+        // Asymmetric blend (0.55/0.45) preserves slightly more brightness
+        let averaged = self.ks_blend * output + (1.0 - self.ks_blend) * self.prev_sample;
         self.prev_sample = output;
 
         // Additional frequency-dependent smoothing
         let filtered = self.damping_filter.process(averaged);
 
-        // Feed back into the delay line (slightly attenuated for energy loss)
-        self.delay_line.write(filtered * 0.999);
+        // Feed back into the delay line with configurable feedback
+        self.delay_line.write(filtered * self.feedback);
 
         self.sample_count += 1;
 
         // Check if string has decayed enough to deactivate
-        if self.sample_count > 1000 && output.abs() < 0.0001 {
+        // Lowered threshold and raised minimum samples for longer sustain
+        if self.sample_count > 4000 && output.abs() < 0.00001 {
             self.active = false;
         }
 
@@ -155,6 +164,12 @@ pub struct Guitar {
     /// Body resonance mix: 1.0 = full acoustic body, 0.0 = dry string only.
     /// Set to 0.0 for electric guitar (solid body).
     pub body_mix: f32,
+    /// Output gain scaling (default 0.5)
+    pub output_gain: f32,
+    /// Feedback coefficient for string delay lines (default 0.9997)
+    pub feedback: f32,
+    /// Brightness control: 0=dark, 1=bright (default 0.5)
+    pub brightness: f32,
 }
 
 impl Guitar {
@@ -166,6 +181,9 @@ impl Guitar {
             strum_queue: Vec::new(),
             strum_counter: 0,
             body_mix: 1.0,
+            output_gain: 0.5,
+            feedback: 0.9997,
+            brightness: 0.5,
         }
     }
 
@@ -203,7 +221,9 @@ impl Instrument for Guitar {
     fn note_on(&mut self, note: u8, velocity: f32) {
         let idx = self.find_free_string();
         let sr = self.sample_rate;
-        self.strings[idx].pluck(note, velocity, sr);
+        let fb = self.feedback;
+        let ks = 0.5 + 0.1 * self.brightness; // brightness adjusts KS blend
+        self.strings[idx].pluck(note, velocity, sr, fb, ks);
     }
 
     fn note_off(&mut self, note: u8) {
@@ -229,9 +249,11 @@ impl Instrument for Guitar {
                 }
             }
 
+            let fb = self.feedback;
+            let ks = 0.5 + 0.1 * self.brightness;
             for &(note, vel) in &to_trigger[..trigger_count] {
                 let idx = self.find_free_string();
-                self.strings[idx].pluck(note, vel, sr);
+                self.strings[idx].pluck(note, vel, sr, fb, ks);
             }
 
             self.strum_counter += 1;
@@ -244,7 +266,7 @@ impl Instrument for Guitar {
             out += string.process();
         }
         // Scale down to prevent clipping with multiple strings
-        let dry = out * 0.3;
+        let dry = out * self.output_gain;
 
         // Apply body resonance for acoustic guitar character
         // body_mix=1.0: full acoustic body, body_mix=0.0: dry only (electric)
@@ -265,5 +287,51 @@ impl Instrument for Guitar {
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
         self.body.set_sample_rate(rate);
+    }
+
+    fn params(&self) -> Vec<ParamDescriptor> {
+        vec![
+            ParamDescriptor {
+                id: "output_gain", name: "Output Gain",
+                min: 0.1, max: 1.0, default: 0.5, value: self.output_gain,
+                unit: "", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "feedback", name: "Feedback",
+                min: 0.990, max: 0.9999, default: 0.9997, value: self.feedback,
+                unit: "", step: 0.0001,
+            },
+            ParamDescriptor {
+                id: "brightness", name: "Brightness",
+                min: 0.0, max: 1.0, default: 0.5, value: self.brightness,
+                unit: "", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "body_mix", name: "Body Mix",
+                min: 0.0, max: 1.0, default: 1.0, value: self.body_mix,
+                unit: "", step: 0.01,
+            },
+        ]
+    }
+
+    fn set_param(&mut self, id: &str, value: f32) -> Result<(), String> {
+        match id {
+            "output_gain" => self.output_gain = value.clamp(0.1, 1.0),
+            "feedback" => self.feedback = value.clamp(0.990, 0.9999),
+            "brightness" => self.brightness = value.clamp(0.0, 1.0),
+            "body_mix" => self.body_mix = value.clamp(0.0, 1.0),
+            _ => return Err(format!("Unknown guitar param: '{}'", id)),
+        }
+        Ok(())
+    }
+
+    fn get_param(&self, id: &str) -> Option<f32> {
+        match id {
+            "output_gain" => Some(self.output_gain),
+            "feedback" => Some(self.feedback),
+            "brightness" => Some(self.brightness),
+            "body_mix" => Some(self.body_mix),
+            _ => None,
+        }
     }
 }

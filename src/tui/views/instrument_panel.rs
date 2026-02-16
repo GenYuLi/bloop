@@ -5,9 +5,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 
 use crate::sequencer::track::InstrumentType;
-use crate::tui::app::App;
+use crate::synth::params::default_params;
+use crate::tui::app::{App, AppMode};
 
-/// Instrument parameter panel — shows details about the selected track's instrument.
+/// Instrument parameter panel — shows editable params for the selected track.
 pub struct InstrumentPanelView<'a> {
     app: &'a App,
 }
@@ -18,12 +19,42 @@ impl<'a> InstrumentPanelView<'a> {
     }
 }
 
+fn instrument_display_name(inst: &InstrumentType) -> String {
+    match inst {
+        InstrumentType::Guitar => "Guitar (Karplus-Strong)".to_string(),
+        InstrumentType::Piano => "Piano (Commuted Waveguide)".to_string(),
+        InstrumentType::Drums => "Drum Kit (Modal Synthesis)".to_string(),
+        InstrumentType::WaterDrop => "Water Drop (Minnaert)".to_string(),
+        InstrumentType::Rain => "Rain (Stochastic)".to_string(),
+        InstrumentType::Sampler(path) => format!("Sampler ({})", path),
+        InstrumentType::AudioFile(path) => format!("Audio File ({})", path),
+        InstrumentType::Wind => "Wind (Turbulent Flow)".to_string(),
+        InstrumentType::LeafDrop => "Leaf Drop (Thin Plate Modal)".to_string(),
+        InstrumentType::Grass => "Wind: Grass (Rustling)".to_string(),
+        InstrumentType::Leaves => "Wind: Leaves (Flutter)".to_string(),
+        InstrumentType::BigTree => "Wind: Big Tree (Whoosh)".to_string(),
+        InstrumentType::Banyan => "Wind: Banyan (Aeolian Tones)".to_string(),
+        InstrumentType::SynthLead => "Synth Lead (Square)".to_string(),
+        InstrumentType::SynthBass => "Synth Bass (Saw)".to_string(),
+        InstrumentType::SynthPad => "Synth Pad (Saw)".to_string(),
+        InstrumentType::SynthChip => "Synth Chiptune (Square)".to_string(),
+        InstrumentType::ElectricGuitar => "Electric Guitar (KS + Distortion)".to_string(),
+        InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
+    }
+}
+
 impl<'a> Widget for InstrumentPanelView<'a> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        let is_active = self.app.mode == AppMode::InstrumentPanel;
+
         let block = Block::default()
             .title(" Instrument ")
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Cyan));
+            .border_style(Style::default().fg(if is_active {
+                Color::Yellow
+            } else {
+                Color::Cyan
+            }));
         let inner = block.inner(area);
         block.render(area, buf);
 
@@ -32,32 +63,17 @@ impl<'a> Widget for InstrumentPanelView<'a> {
             None => return,
         };
 
-        let inst_name = match &track.instrument {
-            InstrumentType::Guitar => "Guitar (Karplus-Strong)".to_string(),
-            InstrumentType::Piano => "Piano (Commuted Waveguide)".to_string(),
-            InstrumentType::Drums => "Drum Kit (Modal Synthesis)".to_string(),
-            InstrumentType::WaterDrop => "Water Drop (Minnaert)".to_string(),
-            InstrumentType::Rain => "Rain (Stochastic)".to_string(),
-            InstrumentType::Sampler(path) => format!("Sampler ({})", path),
-            InstrumentType::AudioFile(path) => format!("Audio File ({})", path),
-            InstrumentType::Wind => "Wind (Turbulent Flow)".to_string(),
-            InstrumentType::LeafDrop => "Leaf Drop (Thin Plate Modal)".to_string(),
-            InstrumentType::Grass => "Wind: Grass (Rustling)".to_string(),
-            InstrumentType::Leaves => "Wind: Leaves (Flutter)".to_string(),
-            InstrumentType::BigTree => "Wind: Big Tree (Whoosh)".to_string(),
-            InstrumentType::Banyan => "Wind: Banyan (Aeolian Tones)".to_string(),
-            InstrumentType::SynthLead => "Synth Lead (Square)".to_string(),
-            InstrumentType::SynthBass => "Synth Bass (Saw)".to_string(),
-            InstrumentType::SynthPad => "Synth Pad (Saw)".to_string(),
-            InstrumentType::SynthChip => "Synth Chiptune (Square)".to_string(),
-            InstrumentType::ElectricGuitar => "Electric Guitar (KS + Distortion)".to_string(),
-            InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
-        };
+        let inst_name = instrument_display_name(&track.instrument);
 
-        let lines = vec![
+        let mut lines = vec![
             Line::from(vec![
                 Span::styled("Track: ", Style::default().fg(Color::Gray)),
-                Span::styled(&track.name, Style::default().fg(Color::White).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    &track.name,
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD),
+                ),
             ]),
             Line::from(vec![
                 Span::styled("Instrument: ", Style::default().fg(Color::Gray)),
@@ -86,107 +102,97 @@ impl<'a> Widget for InstrumentPanelView<'a> {
             )),
         ];
 
-        let param_lines = match &track.instrument {
-            InstrumentType::Guitar => vec![
-                Line::from("  Damping: 0.5"),
-                Line::from("  Pluck position: 0.14"),
-                Line::from("  Feedback: 0.998"),
-            ],
-            InstrumentType::Piano => vec![
-                Line::from("  Model: Commuted Waveguide (Smith 1995)"),
-                Line::from("  Voices: 16 polyphony"),
-                Line::from("  Strings: 1 (bass) / 2 (tenor) / 3 (treble)"),
-                Line::from("  Dispersion: allpass inharmonicity"),
-            ],
-            InstrumentType::Drums => vec![
-                Line::from("  Kick freq: 150->50 Hz"),
-                Line::from("  Snare noise: HP 2kHz"),
-                Line::from("  HiHat: BP 8kHz"),
-            ],
-            InstrumentType::WaterDrop => vec![
-                Line::from("  Freq sweep: 600->1000 Hz"),
-                Line::from("  Decay rate: 15"),
-                Line::from("  Resonance Q: 5.0"),
-            ],
-            InstrumentType::Rain => vec![
-                Line::from("  Intensity: 0.5"),
-                Line::from("  Ambient LP: 3kHz"),
-                Line::from("  Drop range: C4-C7"),
-            ],
-            InstrumentType::Sampler(path) => vec![
-                Line::from(format!("  Source: {}", path)),
-                Line::from("  Root note: C4 (60)"),
-                Line::from("  Mode: One-shot"),
-            ],
-            InstrumentType::AudioFile(path) => vec![
-                Line::from(format!("  Source: {}", path)),
-                Line::from("  Mode: Direct playback"),
-            ],
-            InstrumentType::Wind => vec![
-                Line::from("  Model: Kolmogorov turbulence"),
-                Line::from("  Gust freq: 0.05-0.5 Hz"),
-                Line::from("  Spectrum: LP+BP+HP shaping"),
-            ],
-            InstrumentType::LeafDrop => vec![
-                Line::from("  Model: Thin plate membrane"),
-                Line::from("  Modes: 1200-3900 Hz"),
-                Line::from("  Flutter: 8-16 Hz wobble"),
-            ],
-            InstrumentType::Grass => vec![
-                Line::from("  Range: 2-8 kHz (high rustling)"),
-                Line::from("  Flutter: 20 Hz (fast)"),
-            ],
-            InstrumentType::Leaves => vec![
-                Line::from("  Range: 500-5000 Hz (mid flutter)"),
-                Line::from("  Flutter: 8 Hz (medium)"),
-            ],
-            InstrumentType::BigTree => vec![
-                Line::from("  Range: 100-1000 Hz (deep whoosh)"),
-                Line::from("  Flutter: 3 Hz (slow)"),
-            ],
-            InstrumentType::Banyan => vec![
-                Line::from("  Range: 200-4000 Hz (full)"),
-                Line::from("  Whistle: 780/1150/1620 Hz"),
-                Line::from("  Aeolian tones at high wind"),
-            ],
-            InstrumentType::SynthLead => vec![
-                Line::from("  Waveform: Square (dual osc)"),
-                Line::from("  ADSR: 0.01/0.1/0.7/0.3"),
-                Line::from("  Filter: LP 3kHz"),
-                Line::from("  FX: Chorus + Delay"),
-            ],
-            InstrumentType::SynthBass => vec![
-                Line::from("  Waveform: Saw (dual osc)"),
-                Line::from("  ADSR: 0.005/0.1/0.8/0.1"),
-                Line::from("  Filter: LP 800Hz"),
-            ],
-            InstrumentType::SynthPad => vec![
-                Line::from("  Waveform: Saw (wide detune)"),
-                Line::from("  ADSR: 0.3/0.2/0.6/1.0"),
-                Line::from("  Filter: LP 2kHz"),
-                Line::from("  FX: Chorus + Reverb"),
-            ],
-            InstrumentType::SynthChip => vec![
-                Line::from("  Waveform: Square (pure)"),
-                Line::from("  ADSR: 0.001/0.05/0.9/0.05"),
-                Line::from("  Filter: LP 8kHz"),
-            ],
-            InstrumentType::ElectricGuitar => vec![
-                Line::from("  Model: KS (no body) + Pickup + Cab"),
-                Line::from("  Pickup: Peaking 2.5kHz +8dB"),
-                Line::from("  Cabinet: LP 5kHz rolloff"),
-                Line::from("  FX: Dist (6) + Delay 350ms + Reverb"),
-            ],
-            InstrumentType::Violin => vec![
-                Line::from("  Model: Waveguide bowed string"),
-                Line::from("  Body: 280/580/1000 Hz resonance"),
-                Line::from("  Voices: 8 polyphony"),
-                Line::from("  FX: Chorus + Reverb"),
-            ],
-        };
+        // Get parameter descriptors and merge with track overrides
+        let descs = default_params(&track.instrument);
 
-        let all_lines: Vec<Line> = lines.into_iter().chain(param_lines).collect();
-        let paragraph = Paragraph::new(all_lines);
+        if descs.is_empty() {
+            lines.push(Line::from(Span::styled(
+                "  (no editable parameters)",
+                Style::default().fg(Color::DarkGray),
+            )));
+        } else {
+            let bar_width = (inner.width as usize).saturating_sub(40).max(10);
+
+            for (i, desc) in descs.iter().enumerate() {
+                let current_val = track
+                    .instrument_params
+                    .get(desc.id)
+                    .copied()
+                    .unwrap_or(desc.default);
+
+                let is_selected = is_active && i == self.app.selected_param;
+                let is_modified = track.instrument_params.contains_key(desc.id);
+
+                // Build the progress bar
+                let ratio = if (desc.max - desc.min).abs() > f32::EPSILON {
+                    ((current_val - desc.min) / (desc.max - desc.min)).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let filled = (ratio * bar_width as f32) as usize;
+                let empty = bar_width - filled;
+                let bar = format!(
+                    "[{}{}]",
+                    "=".repeat(filled),
+                    "-".repeat(empty),
+                );
+
+                // Format value with appropriate precision
+                let val_str = if desc.step < 0.001 {
+                    format!("{:.5}", current_val)
+                } else if desc.step < 0.1 {
+                    format!("{:.4}", current_val)
+                } else {
+                    format!("{:.2}", current_val)
+                };
+
+                let unit_str = if desc.unit.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", desc.unit)
+                };
+
+                let prefix = if is_selected { "> " } else { "  " };
+                let name_style = if is_selected {
+                    Style::default()
+                        .fg(Color::Yellow)
+                        .add_modifier(Modifier::BOLD)
+                } else if is_modified {
+                    Style::default().fg(Color::White)
+                } else {
+                    Style::default().fg(Color::Gray)
+                };
+                let bar_style = if is_selected {
+                    Style::default().fg(Color::Yellow)
+                } else {
+                    Style::default().fg(Color::DarkGray)
+                };
+                let val_style = if is_modified {
+                    Style::default().fg(Color::Cyan)
+                } else {
+                    Style::default().fg(Color::White)
+                };
+
+                lines.push(Line::from(vec![
+                    Span::styled(prefix, name_style),
+                    Span::styled(format!("{:<18}", desc.name), name_style),
+                    Span::styled(format!("{:>8}{}", val_str, unit_str), val_style),
+                    Span::raw("  "),
+                    Span::styled(bar, bar_style),
+                ]));
+            }
+        }
+
+        // Show hint at bottom if active
+        if is_active {
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                " j/k:select  h/l:adjust  H/L:10x  r:reset  p:preview  Tab:track  Ctrl+S:save",
+                Style::default().fg(Color::DarkGray),
+            )));
+        }
+
+        let paragraph = Paragraph::new(lines);
         paragraph.render(inner, buf);
     }
 }
