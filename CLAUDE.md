@@ -1,0 +1,60 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project Overview
+
+Bloop is a physics-based audio synthesizer in Rust that generates sound entirely from physical models (no samples). It features 18+ instruments, a custom `.bloop` DSL for composing music, a TUI editor, and WAV/MP3 export.
+
+## Build & Run Commands
+
+```bash
+cargo build --release          # Always use release for audio work (debug is too slow)
+cargo test                     # Run all tests
+cargo test --lib parser        # Run parser tests only
+cargo test --lib note          # Run note tests only
+
+# Run examples
+./target/release/bloop                        # Launch TUI editor
+./target/release/bloop demo                   # Play built-in demo
+./target/release/bloop play piano C4          # Play a single note
+./target/release/bloop export song.bloop -o out.wav
+./target/release/bloop analyze file.wav fft
+```
+
+Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev libmp3lame-dev pkg-config`.
+
+## Architecture
+
+### Module Map
+
+- **`src/main.rs`** — CLI dispatch (play/export/import/analyze/demo/TUI)
+- **`src/synth/`** — Instrument implementations. All implement the `Instrument` trait (`instrument.rs`) which produces one sample at a time via `process()` or block-based via `process_block()`. Key files: `guitar.rs` (Karplus-Strong), `piano.rs` (commuted waveguide), `drums/` (modal synthesis).
+- **`src/dsp/`** — Low-level DSP primitives: oscillators, ADSR envelopes, biquad filters, delay lines, noise generators, effects chain (reverb, chorus, distortion, delay).
+- **`src/sequencer/`** — Song structure (`Song`, `Track`, `NoteEvent`), `InstrumentType` enum (18 variants), and `Player` which drives the render pipeline.
+- **`src/dsl/`** — `.bloop` file parser (hand-written recursive descent in `parser.rs`) and TOML config loader.
+- **`src/audio/`** — Real-time output via `cpal`, WAV/MP3 encoding, audio file import via `symphonia`.
+- **`src/analysis/`** — FFT spectral analysis, pitch estimation, convolution.
+- **`src/tui/`** — Terminal UI built on `ratatui`/`crossterm`. Modes: Timeline, PianoRoll, Mixer, InstrumentPanel, Help. The WhichKey system (`which_key.rs`) provides a hierarchical Space-activated command menu.
+
+### Audio Pipeline
+
+1. `Player::new(&song)` instantiates instruments via `create_instrument()` with per-track parameter overrides
+2. `Player::render_to_buffer()` renders in 64-sample blocks (`BLOCK_SIZE = 64`)
+3. Each block: trigger note events → `process_block()` per instrument → per-track 10-band EQ → mix by volume → master EQ → soft-clip limiter
+4. Output to WAV/MP3 file or real-time via `cpal` (`AudioEngine`, 44100 Hz mono)
+
+### Key Abstractions
+
+- **`Instrument` trait** (`synth/instrument.rs`): `note_on`, `note_off`, `process`, `process_block`, `params`/`set_param`/`get_param` for runtime parameter control
+- **`InstrumentType` enum** (`sequencer/track.rs`): Maps DSL instrument names to concrete types; `create_instrument()` is the factory
+- **`ParamDescriptor`** (`synth/instrument.rs`): Describes tunable parameters (id, name, min, max, default) — used by TUI parameter editor
+- **`VoiceAllocator`** (`synth/voice.rs`): Manages polyphony for multi-voice instruments
+
+## DSL Syntax (`.bloop` files)
+
+See `examples/` for reference. Key syntax: `@tempo`, `@time`, track blocks with instrument names, note patterns like `C4:q`, chord symbols, `@param` for instrument parameters. Parser is in `src/dsl/parser.rs`.
+
+## Testing
+
+Tests are minimal — only `dsl/parser.rs`, `dsl/token.rs`, and `sequencer/note.rs` have unit tests. No integration test directory. Manual testing via CLI commands and the TUI is the primary approach.
