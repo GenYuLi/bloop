@@ -1,7 +1,7 @@
 # Bloop 架構文件
 
 即時音訊合成與編曲系統，使用 Rust (edition 2024) 撰寫。
-8,800+ 行程式碼，61 個原始碼檔案。
+9,741 行程式碼，62 個原始碼檔案。
 
 ---
 
@@ -24,7 +24,8 @@ src/
 ├── synth/                          樂器合成
 │   ├── instrument.rs               Instrument trait + ParamDescriptor 定義
 │   ├── voice.rs                    VoiceAllocator（多聲部管理）
-│   ├── params.rs                   靜態參數描述（default_params()）
+│   ├── polyphonic.rs               Voice trait + PolyphonicInstrument<V>（泛型多聲部包裝器）
+│   ├── params.rs                   靜態參數描述（default_params()、各樂器預設參數表）
 │   ├── guitar.rs                   Karplus-Strong（6 聲部，可調 feedback/brightness）
 │   ├── electric_guitar.rs          Guitar + 拾音器 + 音箱 + EffectChain + 參數委託
 │   ├── piano.rs                    Commuted Waveguide（16 聲部，4 音域，含 brightness）
@@ -50,9 +51,10 @@ src/
 │   └── import.rs                   解碼 WAV/MP3/FLAC（symphonia）
 │
 ├── dsl/                            領域特定語言
-│   ├── parser.rs                   .bloop 檔案解析器（含 @param 指令）
+│   ├── parser.rs                   .bloop 檔案解析器（含 @param、和弦、重複語法）
+│   ├── token.rs                    詞法分析器（Tokenizer）
 │   ├── config.rs                   TOML 設定載入器（含 [tracks.params]）
-│   └── preset.rs                   Preset 序列化工具
+│   └── preset.rs                   Preset 序列化工具（TOML 格式匯出/匯入）
 │
 ├── analysis/                       音訊分析
 │   ├── spectrum.rs                 FFT 頻譜分析
@@ -153,17 +155,21 @@ Player::next_sample(song)        ← 每秒呼叫 44,100 次
 
 ## 多聲部模式（目前）
 
-三種不同的做法並存：
+四種不同的做法並存：
 
-### 模式 A：手動 Voice 列表（Guitar, Piano, LeafDrop）
+### 模式 A：手動 Voice 列表（Guitar, Piano）
 每個樂器自己實作 voice 搜尋、分配、偷取。
 
-### 模式 B：VoiceAllocator（SynthLead, BowedString）
+### 模式 B：VoiceAllocator（SynthLead）
 使用共享的 `VoiceAllocator`，但 voice 資料（oscillators, envelopes）
-分別存在平行的 `Vec` 裡。
+分別存在平行的固定陣列裡。
 
 ### 模式 C：固定路由（DrumKit）
 沒有 voice 管理——每種鼓是由 MIDI note 觸發的單例。
+
+### 模式 D：PolyphonicInstrument 包裝器（BowedString, LeafDrop）
+使用泛型 `PolyphonicInstrument<V: Voice>` 包裝器，自動處理 voice 分配、
+加總和效果器鏈。各 Voice 實作只需關注單一音符的合成邏輯。
 
 ---
 
@@ -206,6 +212,7 @@ SynthLead 用振盪器，WaterDrop 用正弦掃頻，BowedString 靠摩擦自持
 | `mp3lame-encoder` | MP3 編碼 |
 | `serde` + `toml` | TOML 設定檔解析 |
 | `ratatui` + `crossterm` | 終端 UI 渲染 |
+| `winnow` | 列於 Cargo.toml 但**程式碼中未使用**（可移除） |
 
 ---
 

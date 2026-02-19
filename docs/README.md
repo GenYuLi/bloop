@@ -29,6 +29,7 @@
 - [Effects](synthesis/effects.md) — Distortion, Chorus, Delay, Reverb
 - [References](synthesis/references.md) — Academic citations and bibliography
 
-## Chinese Documentation
+## Translations
 
-See [withers_doc/](../withers_doc/) for detailed Traditional Chinese documentation covering code structure, error handling, performance analysis, and more.
+- **[繁體中文使用者指南](zh-tw/README.md)** — Traditional Chinese translation of this documentation
+- **[繁體中文深度技術分析](../withers_doc/00_目錄.md)** — Traditional Chinese code analysis (code structure, performance, code review, tuning guide)
