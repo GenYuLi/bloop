@@ -1,5 +1,6 @@
 use crate::audio::import;
 use crate::dsp::eq::GraphicEq;
+use crate::dsp::graph::instrument::GraphInstrument;
 use crate::sequencer::song::Song;
 use crate::sequencer::track::InstrumentType;
 use crate::synth::drums::DrumKit;
@@ -70,6 +71,15 @@ pub fn create_instrument(
                 }
             }
             Box::new(WaterDrop::new(sample_rate))
+        }
+        InstrumentType::Graph(def) => {
+            match GraphInstrument::from_definition(def, sample_rate) {
+                Ok(gi) => Box::new(gi),
+                Err(e) => {
+                    eprintln!("Warning: Failed to build graph instrument '{}': {}", def.name, e);
+                    Box::new(WaterDrop::new(sample_rate))
+                }
+            }
         }
     };
     (inst, audio_buffer)

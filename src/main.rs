@@ -551,6 +551,7 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
 
     use bloop::tui::app::{AppMode, TransportState};
     use bloop::tui::input;
+    use bloop::tui::views::graph_view::GraphView;
     use bloop::tui::views::help::HelpView;
     use bloop::tui::views::instrument_panel::InstrumentPanelView;
     use bloop::tui::views::mixer::MixerView;
@@ -630,6 +631,7 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
                 AppMode::PianoRoll => "[2]PianoRoll",
                 AppMode::Mixer => "[3]Mixer",
                 AppMode::InstrumentPanel => "[4]Instrument",
+                AppMode::GraphView => "[5]Graph",
                 AppMode::Help => "[?]Help",
             };
             let transport_str = match app.transport {
@@ -665,6 +667,9 @@ fn run_tui(song: Option<Song>) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 AppMode::InstrumentPanel => {
                     f.render_widget(InstrumentPanelView::new(&app), chunks[1]);
+                }
+                AppMode::GraphView => {
+                    f.render_widget(GraphView::new(&app), chunks[1]);
                 }
                 AppMode::Help => {
                     f.render_widget(HelpView::new(), chunks[1]);

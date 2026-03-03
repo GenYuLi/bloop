@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use crate::dsp::graph::definition::GraphDefinition;
 use crate::sequencer::event::NoteEvent;
 
 /// The type of instrument assigned to this track.
@@ -37,6 +38,8 @@ pub enum InstrumentType {
     ElectricGuitar,
     /// Bowed string ensemble (violin/strings).
     Violin,
+    /// A user-defined modular DSP graph instrument.
+    Graph(GraphDefinition),
 }
 
 impl InstrumentType {

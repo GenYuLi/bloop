@@ -1,0 +1,75 @@
+# Graph Demo — Bloop 2.0 custom instrument example
+#
+# This demonstrates the `instrument { }` block syntax for defining
+# modular DSP graph instruments.
+
+@tempo 120
+@time 4/4
+
+# Define a custom plucked string instrument using the DSP graph
+instrument rich_pluck {
+    # Oscillator as excitation source
+    node osc = sine
+
+    # Envelope shapes the amplitude
+    node env = adsr(attack=0.001, decay=0.5, sustain=0.0, release=0.1)
+
+    # Multiply oscillator by envelope
+    node amp = multiply
+
+    # Low-pass filter for tone shaping
+    node filter = biquad_lp(cutoff=2000, q=0.707)
+
+    # Output gain
+    node out = gain(level=0.6)
+
+    # Signal flow: osc * env -> filter -> out
+    connect osc -> amp.0
+    connect env -> amp.1
+    connect amp -> filter
+    connect filter -> out
+
+    output out
+}
+
+# Define a simple pad instrument
+instrument warm_pad {
+    node osc1 = saw
+    node osc2 = square
+    node env = adsr(attack=0.3, decay=0.2, sustain=0.8, release=0.5)
+    node mix = mixer(num_inputs=2)
+    node amp = multiply
+    node lp = biquad_lp(cutoff=1500, q=0.5)
+    node out = gain(level=0.3)
+
+    connect osc1 -> mix
+    connect osc2 -> mix
+    connect mix -> amp.0
+    connect env -> amp.1
+    connect amp -> lp
+    connect lp -> out
+
+    output out
+}
+
+# Use the custom instruments in tracks
+track melody rich_pluck {
+    C4:q D4:q E4:q G4:q |
+    A4:q G4:q E4:q D4:q |
+    C4:h E4:h |
+    G4:w |
+}
+
+track chords warm_pad {
+    Cmaj:w |
+    Am:w |
+    Fmaj:w |
+    G4:w |
+}
+
+# Mix in a standard instrument for drums
+track beat drums {
+    K _ S _ K _ S _ |
+    K _ S _ K K S _ |
+    [: K _ S _ :] x2
+}

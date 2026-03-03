@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use crate::dsp::graph::definition::{EdgeDef, FeedbackEdgeDef, GraphDefinition, NodeDef};
 use crate::dsl::token::{suggest_closest, KNOWN_CHORD_QUALITIES, KNOWN_DRUM_SYMBOLS, KNOWN_INSTRUMENTS};
 use crate::sequencer::event::NoteEvent;
 use crate::sequencer::note::{chord_symbol_to_notes, note_name_to_midi, Duration};
@@ -10,6 +13,7 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
     let mut song = Song::new(120.0); // default tempo
     let lines: Vec<&str> = input.lines().collect();
     let mut line_num = 0;
+    let mut instrument_registry: HashMap<String, GraphDefinition> = HashMap::new();
 
     while line_num < lines.len() {
         let trimmed = lines[line_num].trim();
@@ -52,10 +56,20 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
             continue;
         }
 
+        // Instrument definition: "instrument <name> { ... }"
+        if trimmed.starts_with("instrument ") {
+            let (name, def, end_line) = parse_instrument_block(input, line_num)?;
+            instrument_registry.insert(name, def);
+            line_num = end_line + 1;
+            continue;
+        }
+
         // Track definition: "track <name> <instrument> { ... }"
         if trimmed.starts_with("track ") {
             let beats_per_bar = song.time_signature.numerator as f32;
-            let (track, end_line) = parse_track_block(trimmed, input, line_num, beats_per_bar)?;
+            let (track, end_line) = parse_track_block(
+                trimmed, input, line_num, beats_per_bar, &instrument_registry,
+            )?;
             song.add_track(track);
             line_num = end_line + 1;
             continue;
@@ -70,7 +84,13 @@ pub fn parse_bloop(input: &str) -> Result<Song, String> {
 /// Parse a track block (may span multiple lines).
 /// Format: track <name> <instrument> { <events> }
 /// Returns the parsed Track and the line number of the closing `}`.
-fn parse_track_block(first_line: &str, full_input: &str, start_line: usize, beats_per_bar: f32) -> Result<(Track, usize), String> {
+fn parse_track_block(
+    first_line: &str,
+    full_input: &str,
+    start_line: usize,
+    beats_per_bar: f32,
+    instrument_registry: &HashMap<String, GraphDefinition>,
+) -> Result<(Track, usize), String> {
     // Parse "track <name> <instrument> {"
     let parts: Vec<&str> = first_line.splitn(4, ' ').collect();
     if parts.len() < 3 {
@@ -82,17 +102,28 @@ fn parse_track_block(first_line: &str, full_input: &str, start_line: usize, beat
 
     let name = parts[1].to_string();
     let instrument_str = parts[2].trim_end_matches('{').trim();
-    let instrument = InstrumentType::from_str(instrument_str).ok_or_else(|| {
-        let suggestion = suggest_closest(instrument_str, KNOWN_INSTRUMENTS, 3)
-            .map(|s| format!(" (did you mean '{}'?)", s))
-            .unwrap_or_default();
-        format!(
-            "Line {}: unknown instrument '{}'{}",
-            start_line + 1,
-            instrument_str,
-            suggestion,
-        )
-    })?;
+
+    // First check the instrument registry for graph instruments
+    let instrument = if let Some(def) = instrument_registry.get(instrument_str) {
+        InstrumentType::Graph(def.clone())
+    } else {
+        InstrumentType::from_str(instrument_str).ok_or_else(|| {
+            // Also check registry names for suggestions
+            let mut all_known: Vec<&str> = KNOWN_INSTRUMENTS.to_vec();
+            for key in instrument_registry.keys() {
+                all_known.push(key.as_str());
+            }
+            let suggestion = suggest_closest(instrument_str, &all_known, 3)
+                .map(|s| format!(" (did you mean '{}'?)", s))
+                .unwrap_or_default();
+            format!(
+                "Line {}: unknown instrument '{}'{}",
+                start_line + 1,
+                instrument_str,
+                suggestion,
+            )
+        })?
+    };
 
     let mut track = Track::new(name, instrument.clone());
     let mut transpose: i8 = 0;
@@ -673,6 +704,270 @@ fn nearby_context(tokens: &[&str], idx: usize) -> String {
     tokens[start..end].join(" ")
 }
 
+/// Parse an `instrument <name> { ... }` block into a GraphDefinition.
+///
+/// Syntax inside the block:
+///   node <id> = <type>(key=val, ...)
+///   connect <a> -> <b> -> <c>          (chain expands to multiple edges)
+///   feedback <source> -> <target> (decay=N)
+///   output <node>
+fn parse_instrument_block(
+    full_input: &str,
+    start_line: usize,
+) -> Result<(String, GraphDefinition, usize), String> {
+    let lines: Vec<&str> = full_input.lines().collect();
+    let first = lines[start_line].trim();
+
+    // Parse "instrument <name> {"
+    let after_kw = first
+        .strip_prefix("instrument ")
+        .ok_or_else(|| format!("Line {}: expected 'instrument <name> {{ ... }}'", start_line + 1))?
+        .trim();
+
+    let name = after_kw
+        .split_whitespace()
+        .next()
+        .ok_or_else(|| format!("Line {}: missing instrument name", start_line + 1))?
+        .trim_end_matches('{')
+        .to_string();
+
+    // Collect content between { and }
+    let mut content_lines: Vec<String> = Vec::new();
+    let mut found_open = first.contains('{');
+    let mut found_close = false;
+    let mut end_line = start_line;
+
+    for offset in 0..lines.len().saturating_sub(start_line) {
+        let line = lines[start_line + offset].trim();
+        let current_line = start_line + offset;
+
+        if !found_open {
+            if line.contains('{') {
+                found_open = true;
+            }
+            continue;
+        }
+
+        if line.contains('}') {
+            // Get content before }
+            let before = line.split('}').next().unwrap_or("");
+            // If this is also the opening line, extract after {
+            if current_line == start_line && line.contains('{') {
+                if let Some(after) = line.split('{').nth(1) {
+                    let inner = after.split('}').next().unwrap_or(after);
+                    content_lines.push(inner.to_string());
+                }
+            } else {
+                content_lines.push(before.to_string());
+            }
+            found_close = true;
+            end_line = current_line;
+            break;
+        }
+
+        if current_line == start_line {
+            // Get content after { on the first line
+            if let Some(after) = line.split('{').nth(1) {
+                content_lines.push(after.to_string());
+            }
+        } else {
+            // Strip comments
+            let without_comment = if let Some(idx) = line.find('#') {
+                &line[..idx]
+            } else {
+                line
+            };
+            content_lines.push(without_comment.to_string());
+        }
+    }
+
+    if !found_open || !found_close {
+        return Err(format!(
+            "Line {}: instrument block missing {{ }}",
+            start_line + 1
+        ));
+    }
+
+    // Parse the content lines
+    let mut node_defs: Vec<NodeDef> = Vec::new();
+    let mut edges: Vec<EdgeDef> = Vec::new();
+    let mut feedback_edges: Vec<FeedbackEdgeDef> = Vec::new();
+    let mut output_node: Option<String> = None;
+
+    for (rel_line, content) in content_lines.iter().enumerate() {
+        let trimmed = content.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+
+        let abs_line = start_line + rel_line + 1;
+
+        if trimmed.starts_with("node ") {
+            let node_def = parse_node_line(trimmed, abs_line)?;
+            node_defs.push(node_def);
+        } else if trimmed.starts_with("connect ") {
+            let new_edges = parse_connect_line(trimmed, abs_line)?;
+            edges.extend(new_edges);
+        } else if trimmed.starts_with("feedback ") {
+            let fb = parse_feedback_line(trimmed, abs_line)?;
+            feedback_edges.push(fb);
+        } else if trimmed.starts_with("output ") {
+            let out = trimmed
+                .strip_prefix("output ")
+                .unwrap()
+                .trim()
+                .to_string();
+            output_node = Some(out);
+        } else {
+            return Err(format!(
+                "Line {}: unrecognized instrument block statement: '{}'",
+                abs_line + 1, trimmed
+            ));
+        }
+    }
+
+    let output_node = output_node.ok_or_else(|| {
+        format!(
+            "Line {}: instrument '{}' missing 'output <node>' statement",
+            start_line + 1, name
+        )
+    })?;
+
+    let def = GraphDefinition {
+        name: name.clone(),
+        node_defs,
+        edges,
+        feedback_edges,
+        output_node,
+    };
+
+    Ok((name, def, end_line))
+}
+
+/// Parse: `node <id> = <type>(key=val, key=val, ...)`
+/// Also supports: `node <id> = <type>` (no params)
+fn parse_node_line(line: &str, abs_line: usize) -> Result<NodeDef, String> {
+    let rest = line.strip_prefix("node ").unwrap().trim();
+
+    // Split on '='
+    let (id_part, type_part) = rest.split_once('=').ok_or_else(|| {
+        format!("Line {}: node definition missing '=' (expected: node <id> = <type>(...))", abs_line + 1)
+    })?;
+
+    let id = id_part.trim().to_string();
+    let type_part = type_part.trim();
+
+    // Parse type and optional params: "sine(frequency=440)" or just "sine"
+    let (node_type, params) = if let Some(paren_start) = type_part.find('(') {
+        let type_name = type_part[..paren_start].trim().to_string();
+        let params_str = type_part[paren_start + 1..]
+            .trim_end_matches(')')
+            .trim();
+        let params = parse_param_list(params_str, abs_line)?;
+        (type_name, params)
+    } else {
+        (type_part.to_string(), HashMap::new())
+    };
+
+    Ok(NodeDef {
+        id,
+        node_type,
+        params,
+    })
+}
+
+/// Parse a comma-separated list of key=value pairs.
+fn parse_param_list(s: &str, abs_line: usize) -> Result<HashMap<String, f32>, String> {
+    let mut params = HashMap::new();
+    if s.is_empty() {
+        return Ok(params);
+    }
+    for pair in s.split(',') {
+        let pair = pair.trim();
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, val_str) = pair.split_once('=').ok_or_else(|| {
+            format!("Line {}: invalid parameter '{}' (expected key=value)", abs_line + 1, pair)
+        })?;
+        let val: f32 = val_str.trim().parse().map_err(|_| {
+            format!("Line {}: invalid parameter value '{}' for '{}'", abs_line + 1, val_str.trim(), key.trim())
+        })?;
+        params.insert(key.trim().to_string(), val);
+    }
+    Ok(params)
+}
+
+/// Parse: `connect <a> -> <b> -> <c>` (chain expansion)
+/// Also supports port specifiers: `<node>.<port>` where port is a number.
+fn parse_connect_line(line: &str, abs_line: usize) -> Result<Vec<EdgeDef>, String> {
+    let rest = line.strip_prefix("connect ").unwrap().trim();
+    let parts: Vec<&str> = rest.split("->").map(|s| s.trim()).collect();
+
+    if parts.len() < 2 {
+        return Err(format!(
+            "Line {}: connect requires at least two nodes (e.g. connect a -> b)",
+            abs_line + 1
+        ));
+    }
+
+    let mut edges = Vec::new();
+    for i in 0..parts.len() - 1 {
+        let (from_node, from_port) = parse_node_port(parts[i]);
+        let (to_node, to_port) = parse_node_port(parts[i + 1]);
+        edges.push(EdgeDef {
+            from_node,
+            from_port,
+            to_node,
+            to_port,
+        });
+    }
+
+    Ok(edges)
+}
+
+/// Parse `node.port` or just `node` (default port 0).
+fn parse_node_port(s: &str) -> (String, usize) {
+    if let Some((node, port_str)) = s.rsplit_once('.') {
+        if let Ok(port) = port_str.parse::<usize>() {
+            return (node.to_string(), port);
+        }
+    }
+    (s.to_string(), 0)
+}
+
+/// Parse: `feedback <source> -> <target> (decay=N)`
+fn parse_feedback_line(line: &str, abs_line: usize) -> Result<FeedbackEdgeDef, String> {
+    let rest = line.strip_prefix("feedback ").unwrap().trim();
+
+    // Split off optional (params) at end
+    let (connection_part, _params_str) = if let Some(paren_start) = rest.find('(') {
+        let conn = rest[..paren_start].trim();
+        let params = rest[paren_start + 1..].trim_end_matches(')').trim();
+        (conn, params)
+    } else {
+        (rest, "")
+    };
+
+    let parts: Vec<&str> = connection_part.split("->").map(|s| s.trim()).collect();
+    if parts.len() != 2 {
+        return Err(format!(
+            "Line {}: feedback requires exactly two nodes (e.g. feedback a -> b)",
+            abs_line + 1
+        ));
+    }
+
+    let (from_node, from_port) = parse_node_port(parts[0]);
+    let (to_node, to_port) = parse_node_port(parts[1]);
+
+    Ok(FeedbackEdgeDef {
+        from_node,
+        from_port,
+        to_node,
+        to_port,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1071,5 +1366,88 @@ track melody guitar {
         let song = parse_bloop(input).unwrap();
         assert_eq!(song.tempo, 170.0);
         assert_eq!(song.tracks.len(), 6);
+    }
+
+    #[test]
+    fn test_parse_instrument_block() {
+        let input = r#"
+instrument rich_pluck {
+    node osc = sine
+    node env = adsr(attack=0.001, decay=0.3, sustain=0.0, release=0.1)
+    node amp = multiply
+    node out = gain(level=0.8)
+
+    connect osc -> amp.0
+    connect env -> amp.1
+    connect amp -> out
+
+    output out
+}
+
+track melody rich_pluck {
+    C4:q D4:q E4:q G4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert_eq!(song.tracks.len(), 1);
+        match &song.tracks[0].instrument {
+            InstrumentType::Graph(def) => {
+                assert_eq!(def.name, "rich_pluck");
+                assert_eq!(def.node_defs.len(), 4);
+                assert_eq!(def.edges.len(), 3);
+                assert_eq!(def.output_node, "out");
+            }
+            other => panic!("Expected Graph instrument, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_instrument_block_with_feedback() {
+        let input = r#"
+instrument feedback_synth {
+    node osc = sine
+    node delay = delay_line(delay_samples=100)
+    node fb = feedback_delay(decay=0.95)
+    node mix = mixer(num_inputs=2)
+    node out = gain(level=0.5)
+
+    connect osc -> mix
+    connect delay -> mix
+    connect mix -> out
+    feedback out -> delay
+
+    output out
+}
+"#;
+        let (name, def, _) = parse_instrument_block(input, 1).unwrap();
+        assert_eq!(name, "feedback_synth");
+        assert_eq!(def.feedback_edges.len(), 1);
+        assert_eq!(def.feedback_edges[0].from_node, "out");
+        assert_eq!(def.feedback_edges[0].to_node, "delay");
+    }
+
+    #[test]
+    fn test_instrument_block_missing_output() {
+        let input = r#"
+instrument bad {
+    node osc = sine
+}
+"#;
+        let result = parse_instrument_block(input, 1);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("missing 'output"));
+    }
+
+    #[test]
+    fn test_existing_bloop_files_unaffected() {
+        // Ensure existing files still parse correctly
+        let demo = include_str!("../../examples/demo.bloop");
+        assert!(parse_bloop(demo).is_ok());
+
+        let nature = include_str!("../../examples/nature.bloop");
+        assert!(parse_bloop(nature).is_ok());
+
+        let hopes = include_str!("../../examples/hopes_and_dreams.bloop");
+        assert!(parse_bloop(hopes).is_ok());
     }
 }

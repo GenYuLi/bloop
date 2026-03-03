@@ -9,6 +9,7 @@ pub enum AppMode {
     Timeline,
     Mixer,
     InstrumentPanel,
+    GraphView,
     Help,
 }
 

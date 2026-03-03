@@ -40,6 +40,7 @@ fn instrument_display_name(inst: &InstrumentType) -> String {
         InstrumentType::SynthChip => "Synth Chiptune (Square)".to_string(),
         InstrumentType::ElectricGuitar => "Electric Guitar (KS + Distortion)".to_string(),
         InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
+        InstrumentType::Graph(def) => format!("Graph: {} ({} nodes)", def.name, def.node_defs.len()),
     }
 }
 

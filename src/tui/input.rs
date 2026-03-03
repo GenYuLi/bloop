@@ -64,6 +64,11 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
             app.status_message = "Instrument Panel — j/k:select h/l:adjust p:preview".to_string();
             return;
         }
+        KeyCode::Char('5') => {
+            app.mode = AppMode::GraphView;
+            app.status_message = "Graph View — shows DSP graph for current track".to_string();
+            return;
+        }
         _ => {}
     }
 
@@ -98,7 +103,20 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         AppMode::PianoRoll => handle_piano_roll_keys(app, key),
         AppMode::Mixer => handle_mixer_keys(app, key),
         AppMode::InstrumentPanel => handle_instrument_panel_keys(app, key),
+        AppMode::GraphView => handle_graph_view_keys(app, key),
         AppMode::Help => {} // handled above
+    }
+}
+
+fn handle_graph_view_keys(app: &mut App, key: KeyEvent) {
+    match key.code {
+        // Navigate tracks
+        KeyCode::Char('j') | KeyCode::Down => app.next_track(),
+        KeyCode::Char('k') | KeyCode::Up => app.prev_track(),
+        // Tab to switch tracks
+        KeyCode::Tab => app.next_track(),
+        KeyCode::BackTab => app.prev_track(),
+        _ => {}
     }
 }
 
