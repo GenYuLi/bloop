@@ -1,0 +1,388 @@
+# 星光咖啡 (Starlight Coffee)
+#
+# A lofi dream with a spark of determination
+# Inspired by: Powfu - death bed, Undertale, Hopes and Dreams
+#
+# "Even when the world goes quiet,
+#  there's a light that won't stop glowing..."
+
+@tempo 88
+@time 4/4
+
+# ── Custom Graph Instruments ──
+
+# Dreamy sine+triangle lead for the Hopes and Dreams climax moments
+instrument dreamy_lead {
+    node osc1 = sine
+    node osc2 = triangle
+    node mix = mixer(num_inputs=2)
+    node env = adsr(attack=0.06, decay=0.3, sustain=0.5, release=1.2)
+    node amp = multiply
+    node lp = biquad_lp(cutoff=2800, q=0.5)
+    node out = gain(level=0.30)
+
+    connect osc1 -> mix
+    connect osc2 -> mix
+    connect mix -> amp.0
+    connect env -> amp.1
+    connect amp -> lp
+    connect lp -> out
+
+    output out
+}
+
+# Warm filtered triangle keys for chord pads
+instrument warm_keys {
+    node osc = triangle
+    node env = adsr(attack=0.02, decay=0.6, sustain=0.2, release=0.9)
+    node amp = multiply
+    node lp = biquad_lp(cutoff=2000, q=0.4)
+    node out = gain(level=0.25)
+
+    connect osc -> amp.0
+    connect env -> amp.1
+    connect amp -> lp
+    connect lp -> out
+
+    output out
+}
+
+
+# ══════════════════════════════════════════════
+# SECTION MAP (32 bars)
+#
+#   Intro      :  bars  1-4   (piano + guitar)
+#   Verse      :  bars  5-12  (+ drums, bass)
+#   Chorus     :  bars 13-20  (+ lead, pad — full)
+#   Verse 2    :  bars 21-28  (strip back, gentle)
+#   Outro      :  bars 29-32  (piano fading)
+# ══════════════════════════════════════════════
+
+
+# ── Piano — Undertale-style emotional melody ──
+
+track melody piano {
+    # --- Intro (4 bars) — sparse, like the Undertale title theme ---
+    E5:e G5:e A5:q G5:q E5:q |
+    D5:q C5:h _:q |
+    C5:e D5:e E5:q C5:q A4:q |
+    G4:h _:h |
+
+    # --- Verse (8 bars) — lofi feel, gentle arcs ---
+    E5:e G5:e A5:q G5:e E5:e D5:q |
+    C5:q _:q E5:q D5:q |
+    C5:e D5:e E5:q C5:q A4:q |
+    G4:h _:h |
+    E5:e G5:e A5:q G5:e E5:e D5:q |
+    C5:q D5:q E5:q G5:q |
+    A5:q G5:q E5:q D5:q |
+    C5:w |
+
+    # --- Chorus (8 bars) — rising, Hopes and Dreams energy ---
+    C5:e D5:e E5:e G5:e A5:q G5:q |
+    A5:e B5:e C6:q B5:q A5:q |
+    G5:q E5:q A5:q G5:q |
+    E5:h _:h |
+    C6:q B5:e A5:e G5:q E5:q |
+    A5:q B5:q C6:h |
+    A5:q G5:q E5:q D5:q |
+    C5:w |
+
+    # --- Verse 2 (8 bars) — back to gentle, hopeful ---
+    E5:e G5:e A5:q G5:q E5:q |
+    D5:q C5:h _:q |
+    C5:e D5:e E5:q C5:q A4:q |
+    G4:h _:h |
+    E5:e G5:e A5:q B5:q A5:q |
+    G5:q E5:q D5:q C5:q |
+    A4:q C5:q D5:q E5:q |
+    C5:w |
+
+    # --- Outro (4 bars) — fading, peaceful ---
+    E5:e G5:e A5:q G5:q _:q |
+    D5:q C5:h _:q |
+    A4:q G4:q C5:h |
+    C5:w |
+}
+
+
+# ── Guitar arpeggios — death bed picking pattern ──
+
+track arp guitar {
+    # --- Intro (4 bars) ---
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+
+    # --- Verse (8 bars) ---
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+
+    # --- Chorus (8 bars) ---
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    E3:e G3:e B3:e E4:e B3:e G3:e E3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+
+    # --- Verse 2 (8 bars) ---
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
+    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+
+    # --- Outro (4 bars) ---
+    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
+    A3:e C4:e E4:e A4:e _:h |
+    C4:e E4:e G4:e C5:e _:h |
+}
+
+
+# ── Warm keys — chord pads ──
+
+track chords warm_keys {
+    # --- Intro (4 bars) ---
+    _:w |
+    _:w |
+    Am:w |
+    Fmaj:w |
+
+    # --- Verse (8 bars) ---
+    Cmaj:w |
+    G:w |
+    Am:w |
+    Fmaj:w |
+    Cmaj:w |
+    G:w |
+    Am:w |
+    Fmaj:w |
+
+    # --- Chorus (8 bars) ---
+    Fmaj:w |
+    G:w |
+    Em:w |
+    Am:w |
+    Fmaj:w |
+    G:w |
+    Cmaj:w |
+    Cmaj:w |
+
+    # --- Verse 2 (8 bars) ---
+    Cmaj:w |
+    G:w |
+    Am:w |
+    Fmaj:w |
+    Cmaj:w |
+    G:w |
+    Am:w |
+    Fmaj:w |
+
+    # --- Outro (4 bars) ---
+    Cmaj:w |
+    G:w |
+    Am:w |
+    Cmaj:w |
+}
+
+
+# ── Synth bass — lofi boom ──
+
+track bass synth_bass {
+    # --- Intro (4 bars) — silent ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Verse (8 bars) — laid back half notes ---
+    C2:h _:h |
+    G2:h _:h |
+    A2:h _:h |
+    F2:h _:h |
+    C2:h _:h |
+    G2:h _:h |
+    A2:h _:h |
+    F2:h _:h |
+
+    # --- Chorus (8 bars) — more rhythmic drive ---
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    E2:q _:e E2:e E2:q _:q |
+    A2:q _:e A2:e A2:q _:q |
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    C3:q _:e C3:e C3:q _:q |
+    C3:h _:h |
+
+    # --- Verse 2 (8 bars) — back to chill ---
+    C2:h _:h |
+    G2:h _:h |
+    A2:h _:h |
+    F2:h _:h |
+    C2:h _:h |
+    G2:h _:h |
+    A2:h _:h |
+    F2:h _:h |
+
+    # --- Outro (4 bars) — fade out ---
+    C2:h _:h |
+    G2:h _:h |
+    A2:h _:h |
+    C2:w |
+}
+
+
+# ── Drums — lofi boom-bap ──
+
+track beat drums {
+    # --- Intro (4 bars) — no drums ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Verse (8 bars) — classic lofi pattern ---
+    K _ H S _ H K _ |
+    K _ H S _ H _ H |
+    K _ H S _ H K _ |
+    K _ H S _ _ _ _ |
+    K _ H S _ H K _ |
+    K _ H S _ H _ H |
+    K _ H S _ H K _ |
+    K _ H S _ _ _ _ |
+
+    # --- Chorus (8 bars) — fuller, busier ---
+    K H H S _ H K H |
+    K H H S _ H _ H |
+    K H H S _ H K H |
+    K H H S _ H _ H |
+    K H H S _ H K H |
+    K H H S _ H K H |
+    K H H S _ H K _ |
+    K _ _ S _ _ _ _ |
+
+    # --- Verse 2 (8 bars) — stripped back ---
+    K _ _ S _ _ K _ |
+    K _ _ S _ _ _ _ |
+    K _ _ S _ _ K _ |
+    K _ _ S _ _ _ _ |
+    K _ H S _ H K _ |
+    K _ H S _ H _ H |
+    K _ H S _ H K _ |
+    K _ H S _ _ _ _ |
+
+    # --- Outro (4 bars) — dissolving ---
+    K _ _ S _ _ _ _ |
+    K _ _ S _ _ _ _ |
+    K _ _ _ _ _ _ _ |
+    _:w |
+}
+
+
+# ── Dreamy lead — Hopes and Dreams soaring melody ──
+
+track lead dreamy_lead {
+    # --- Intro (4 bars) — silent ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Verse (8 bars) — silent, let piano speak ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Chorus (8 bars) — HERE WE GO, determination! ---
+    _:h A5:q C6:q |
+    B5:q C6:q D6:h |
+    E6:q D6:q C6:q B5:q |
+    A5:h _:h |
+    C6:q B5:e A5:e G5:q A5:q |
+    B5:q C6:q D6:h |
+    C6:q A5:q G5:q E5:q |
+    C5:w |
+
+    # --- Verse 2 (8 bars) — gentle echoes ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:h E5:q G5:q |
+    A5:h G5:h |
+    E5:q D5:q C5:h |
+    _:w |
+
+    # --- Outro (4 bars) — one last whisper ---
+    E5:q G5:q A5:h |
+    G5:h _:h |
+    _:w |
+    _:w |
+}
+
+
+# ── Synth pad — atmospheric warmth ──
+
+track atmosphere synth_pad {
+    # --- Intro (4 bars) — silent ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Verse (8 bars) — silent ---
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+    _:w |
+
+    # --- Chorus (8 bars) — warm wash of hope ---
+    F3:w |
+    G3:w |
+    E3:w |
+    A3:w |
+    F3:w |
+    G3:w |
+    C4:w |
+    C4:w |
+
+    # --- Verse 2 (8 bars) --- subtle bed ---
+    C3:w |
+    G3:w |
+    A3:w |
+    F3:w |
+    C3:w |
+    G3:w |
+    A3:w |
+    F3:w |
+
+    # --- Outro (4 bars) ---
+    C3:w |
+    _:w |
+    _:w |
+    _:w |
+}
