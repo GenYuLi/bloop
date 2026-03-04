@@ -20,6 +20,7 @@ cargo test --lib note          # Run note tests only
 ./target/release/bloop play piano C4          # Play a single note
 ./target/release/bloop export song.bloop -o out.wav
 ./target/release/bloop analyze file.wav fft
+./target/release/bloop analyze a.wav compare b.wav  # A/B comparison
 ```
 
 Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev libmp3lame-dev pkg-config`.
@@ -29,12 +30,12 @@ Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev lib
 ### Module Map
 
 - **`src/main.rs`** — CLI dispatch (play/export/import/analyze/demo/TUI)
-- **`src/synth/`** — Instrument implementations. All implement the `Instrument` trait (`instrument.rs`) which produces one sample at a time via `process()` or block-based via `process_block()`. Key files: `guitar.rs` (Karplus-Strong), `piano.rs` (commuted waveguide), `drums/` (modal synthesis).
+- **`src/synth/`** — Instrument implementations. All implement the `Instrument` trait (`instrument.rs`) which produces one sample at a time via `process()` or block-based via `process_block()`. Key files: `acoustic_guitar.rs` (KS + DispersionAllpass + ModalBank body), `guitar.rs` (legacy KS, used by ElectricGuitar), `piano.rs` (commuted waveguide), `drums/` (modal synthesis).
 - **`src/dsp/`** — Low-level DSP primitives: oscillators, ADSR envelopes, biquad filters, delay lines, noise generators, effects chain (reverb, chorus, distortion, delay).
 - **`src/sequencer/`** — Song structure (`Song`, `Track`, `NoteEvent`), `InstrumentType` enum (18 variants), and `Player` which drives the render pipeline.
 - **`src/dsl/`** — `.bloop` file parser (hand-written recursive descent in `parser.rs`) and TOML config loader.
 - **`src/audio/`** — Real-time output via `cpal`, WAV/MP3 encoding, audio file import via `symphonia`.
-- **`src/analysis/`** — FFT spectral analysis, pitch estimation, convolution.
+- **`src/analysis/`** — FFT spectral analysis, pitch estimation, convolution, A/B audio comparison (`compare.rs`).
 - **`src/tui/`** — Terminal UI built on `ratatui`/`crossterm`. Modes: Timeline, PianoRoll, Mixer, InstrumentPanel, Help. The WhichKey system (`which_key.rs`) provides a hierarchical Space-activated command menu.
 
 ### Audio Pipeline
@@ -47,7 +48,7 @@ Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev lib
 ### Key Abstractions
 
 - **`Instrument` trait** (`synth/instrument.rs`): `note_on`, `note_off`, `process`, `process_block`, `params`/`set_param`/`get_param` for runtime parameter control
-- **`InstrumentType` enum** (`sequencer/track.rs`): Maps DSL instrument names to concrete types; `create_instrument()` is the factory
+- **`InstrumentType` enum** (`sequencer/track.rs`): Maps DSL instrument names to concrete types (19 variants); `create_instrument()` is the factory
 - **`ParamDescriptor`** (`synth/instrument.rs`): Describes tunable parameters (id, name, min, max, default) — used by TUI parameter editor
 - **`VoiceAllocator`** (`synth/voice.rs`): Manages polyphony for multi-voice instruments
 

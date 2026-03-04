@@ -5,7 +5,7 @@ use crate::sequencer::event::TrackEvent;
 use crate::sequencer::song::Song;
 use crate::sequencer::track::InstrumentType;
 use crate::synth::drums::DrumKit;
-use crate::synth::guitar::Guitar;
+use crate::synth::acoustic_guitar::AcousticGuitar;
 use crate::synth::instrument::Instrument;
 use crate::synth::piano::Piano;
 use crate::synth::nature::leaf_drop::LeafDrop;
@@ -26,7 +26,8 @@ pub fn create_instrument(
 ) -> (Box<dyn Instrument>, Option<Vec<f32>>) {
     let mut audio_buffer = None;
     let inst: Box<dyn Instrument> = match inst_type {
-        InstrumentType::Guitar => Box::new(Guitar::new(sample_rate)),
+        InstrumentType::Guitar => Box::new(AcousticGuitar::new(sample_rate)),
+        InstrumentType::AcousticGuitar => Box::new(AcousticGuitar::new(sample_rate)),
         InstrumentType::Piano => Box::new(Piano::new(sample_rate)),
         InstrumentType::Drums => Box::new(DrumKit::new(sample_rate)),
         InstrumentType::WaterDrop => Box::new(WaterDrop::new(sample_rate)),

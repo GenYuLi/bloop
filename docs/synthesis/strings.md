@@ -1,6 +1,8 @@
 # String Instruments
 
-## Guitar — Extended Karplus-Strong
+## Acoustic Guitar — Extended Karplus-Strong with Physical Body Modeling
+
+> DSL names: `guitar`, `acoustic_guitar` (both map to `AcousticGuitar`)
 
 **Physical basis**: A plucked string vibrates at its fundamental frequency
 determined by length, tension, and mass. Energy gradually dissipates,
@@ -22,20 +24,33 @@ a plucked-string sound.
                          +-----+-----+
                                |
                          +-----v-----+
+                         | Dispersion|  <-- allpass cascade (steel-string inharmonicity)
+                         |  Allpass  |
+                         +-----+-----+
+                               |
+                         +-----v-----+
                          |  OnePole  |  <-- frequency-dependent damping
                          |  LP filter|
                          +-----+-----+
                                |
                           feedback x 0.9997
+                               |
+                          +----v----+
+                          |ModalBank|  <-- body resonance (100/250/450 Hz)
+                          +---------+
 ```
 
 **Bloop extensions**:
 
 - **Fractional delay interpolation** — accurate pitch at all frequencies
-- **Shaped excitation** — pluck position at 1/7 of string length creates
-  the characteristic guitar brightness (suppresses 7th harmonic)
-- **Body resonance** — 3 bandpass filters (100 Hz, 250 Hz, 450 Hz)
-  model the acoustic guitar body cavity
+- **Shaped excitation** — pluck position shapes the noise burst's amplitude
+  envelope via `sin(π·pos/pluck_pos)`, controlling harmonic content
+- **ModalBank body resonance** — parallel bandpass resonators (100 Hz, 250 Hz,
+  450 Hz) model the acoustic guitar body cavity. Presets: `classical_guitar`
+  (3 modes) and `dreadnought` (4 modes with extra brightness at 900 Hz)
+- **Dispersion allpass** — cascaded first-order allpass filters that shift
+  upper partial phases, modeling steel-string inharmonicity (higher harmonics
+  become slightly sharp)
 - **6-voice polyphony** with voice stealing
 - **Configurable KS blend** — asymmetric two-point average (0.55/0.45 default)
   gives slightly brighter tone than standard 0.5/0.5
@@ -50,6 +65,10 @@ a plucked-string sound.
 | `feedback` | 0.9997 | 0.990-0.9999 | String energy retention per sample |
 | `brightness` | 0.5 | 0.0-1.0 | Excitation spectral brightness (0=dark/warm, 1=bright) |
 | `body_mix` | 1.0 | 0.0-1.0 | 1.0=acoustic body, 0.0=dry strings (electric) |
+| `pluck_pos` | 0.14 | 0.01-0.99 | Pluck position along string (0.14=1/7, bright; 0.5=midpoint, warm/hollow) |
+| `dispersion_stages` | 0 | 0-16 | Number of allpass stages (0=nylon, 2-4=steel string) |
+| `dispersion_coeff` | 0.5 | -0.99-0.99 | Allpass coefficient controlling inharmonicity strength |
+| `body_type` | 0 | 0-1 | 0=classical guitar body, 1=dreadnought |
 | `pitch_bend` | 0.0 | -12 to +12 | Real-time pitch shift in semitones |
 | `vibrato_rate` | 0.0 | 0.0-10.0 | Vibrato LFO frequency (Hz) |
 | `vibrato_depth` | 0.0 | 0.0-100.0 | Vibrato depth in cents (100 cents = 1 semitone) |
@@ -63,13 +82,23 @@ and is summed with `pitch_bend` before being applied to all active strings.
 
 Typical acoustic guitar settings:
 ```
-@param brightness 0.25   # darker, woodier tone
-@param feedback  0.9998  # slightly longer open-string sustain
-@param body_mix  1.0     # full acoustic body resonance (default)
+@param brightness 0.25            # darker, woodier tone
+@param feedback  0.9998           # slightly longer open-string sustain
+@param body_mix  1.0              # full acoustic body resonance (default)
+@param pluck_pos 0.17             # over soundhole (classical feel)
+@param dispersion_stages 0        # nylon strings (no inharmonicity)
+```
+
+Steel-string preset:
+```
+@param brightness 0.6             # brighter attack
+@param pluck_pos 0.14             # standard pick position
+@param dispersion_stages 4        # steel-string inharmonicity
+@param dispersion_coeff 0.3       # moderate inharmonicity
+@param body_type 1                # dreadnought body
 ```
 
 - Damping coefficient: 0.02-0.08 (scales with pitch — lower = longer sustain)
-- Pluck position: 0.14 (1/7 of string length)
 - Deactivation: sample_count > 4000 && amplitude < 0.00001
 
 ---

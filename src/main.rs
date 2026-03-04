@@ -1,6 +1,6 @@
 use std::io;
 
-use bloop::analysis::{calculus, convolution, spectrum};
+use bloop::analysis::{calculus, compare, convolution, spectrum};
 use bloop::audio::engine::{AudioEngine, DEFAULT_SAMPLE_RATE};
 use bloop::audio::import;
 use bloop::audio::wav;
@@ -346,8 +346,21 @@ fn analyze_audio(
             wav::write_wav_mono(&out_name, &normalized, audio_data.sample_rate)?;
             println!("Convolved signal exported to {}", out_name);
         }
+        "compare" => {
+            let file_b = extra.ok_or("Usage: bloop analyze <file_a> compare <file_b>")?;
+            let audio_b = import::load_audio_file(file_b)
+                .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            println!(
+                "Comparing with '{}' ({:.1}s, {} samples)\n",
+                file_b,
+                audio_b.duration_seconds(),
+                audio_b.samples.len()
+            );
+            let result = compare::compare(samples, &audio_b.samples, sr);
+            println!("{}", result.report(filename, file_b));
+        }
         _ => {
-            eprintln!("Unknown analysis mode: '{}'\nAvailable: fft, pitch, rms, diff, integrate, convolve", mode);
+            eprintln!("Unknown analysis mode: '{}'\nAvailable: fft, pitch, rms, diff, integrate, convolve, compare", mode);
             std::process::exit(1);
         }
     }

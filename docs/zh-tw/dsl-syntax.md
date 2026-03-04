@@ -209,7 +209,7 @@ G7:q        # G 屬七和弦
 
 | DSL 名稱 | 樂器 |
 |----------|------|
-| `guitar` | 木吉他（Karplus-Strong） |
+| `guitar` / `acoustic_guitar` | 木吉他（KS + ModalBank 琴體） |
 | `piano` | 鋼琴（Commuted Waveguide） |
 | `drums` | 鼓組（Modal Synthesis） |
 | `synth` / `lead` | 合成器主音（方波） |

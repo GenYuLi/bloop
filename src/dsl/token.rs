@@ -105,7 +105,7 @@ pub fn suggest_closest<'a>(input: &str, candidates: &[&'a str], max_distance: us
 
 /// Known instrument names for suggestions.
 pub const KNOWN_INSTRUMENTS: &[&str] = &[
-    "guitar", "piano", "drums", "water", "rain", "wind", "leaf", "grass",
+    "guitar", "acoustic_guitar", "piano", "drums", "water", "rain", "wind", "leaf", "grass",
     "leaves", "tree", "banyan", "synth", "lead", "bass", "pad", "chip",
     "chiptune", "eguitar", "electric_guitar", "violin", "strings",
 ];

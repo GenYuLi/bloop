@@ -2,7 +2,9 @@
 
 # 弦樂器
 
-## 吉他（Guitar） — 延伸 Karplus-Strong 演算法
+## 木吉他（Acoustic Guitar） — 延伸 Karplus-Strong + 物理琴體建模
+
+> DSL 名稱：`guitar`、`acoustic_guitar`（兩者皆對應 `AcousticGuitar`）
 
 **物理基礎**：撥弦以其基頻振動，基頻由弦的長度、張力和質量決定。能量逐漸消散，高頻的衰減速度快於低頻。
 
@@ -20,18 +22,28 @@
                          +-----+-----+
                                |
                          +-----v-----+
-                         |  OnePole  |  <-- frequency-dependent damping
+                         | Dispersion|  <-- allpass 串聯（鋼弦非諧性）
+                         |  Allpass  |
+                         +-----+-----+
+                               |
+                         +-----v-----+
+                         |  OnePole  |  <-- 頻率相關阻尼
                          |  LP filter|
                          +-----+-----+
                                |
                           feedback x 0.9997
+                               |
+                          +----v----+
+                          |ModalBank|  <-- 琴體共鳴（100/250/450 Hz）
+                          +---------+
 ```
 
 **Bloop 的延伸功能**：
 
 - **分數延遲內插（Fractional Delay Interpolation）** — 在所有頻率下都能精確調音
-- **塑形激勵（Shaped Excitation）** — 在弦長 1/7 處撥弦，產生吉他特有的明亮感（抑制第 7 泛音）
-- **琴體共鳴（Body Resonance）** — 3 個帶通濾波器（100 Hz、250 Hz、450 Hz）模擬木吉他的共鳴腔體
+- **塑形激勵（Shaped Excitation）** — 撥弦位置透過 `sin(π·pos/pluck_pos)` 塑造噪音脈衝的振幅包絡，控制泛音結構
+- **ModalBank 琴體共鳴** — 平行帶通共振器（100 Hz、250 Hz、450 Hz）模擬木吉他的共鳴腔體。預設：`classical_guitar`（3 模態）和 `dreadnought`（4 模態，額外 900 Hz 亮度）
+- **色散全通濾波器（Dispersion Allpass）** — 串聯的一階全通濾波器，使高次泛音相位偏移，模擬鋼弦的非諧性（高泛音略微偏高）
 - **6 聲部複音（Polyphony）**，支援聲部竊取（Voice Stealing）
 - **可調 KS 混合** — 非對稱的兩點平均（預設 0.55/0.45），比標準的 0.5/0.5 音色略為明亮
 - **即時音高彎曲與顫音** — 每個取樣動態調整延遲緩衝區的讀取位置，實現無雜音的滑音與顫音
@@ -44,21 +56,35 @@
 | `feedback` | 0.9997 | 0.990-0.9999 | 每個取樣的弦能量保持率 |
 | `brightness` | 0.5 | 0.0-1.0 | 激勵的頻譜亮度（0=暗沉溫暖，1=明亮） |
 | `body_mix` | 1.0 | 0.0-1.0 | 1.0=木吉他琴體、0.0=乾弦聲（電吉他） |
+| `pluck_pos` | 0.14 | 0.01-0.99 | 撥弦位置（0.14=1/7 處，明亮；0.5=中點，溫暖空洞） |
+| `dispersion_stages` | 0 | 0-16 | 全通濾波器級數（0=尼龍弦，2-4=鋼弦） |
+| `dispersion_coeff` | 0.5 | -0.99-0.99 | 全通係數，控制非諧性強度 |
+| `body_type` | 0 | 0-1 | 0=古典吉他琴體、1=民謠吉他（Dreadnought） |
 | `pitch_bend` | 0.0 | -12 到 +12 | 即時音高偏移（半音） |
 | `vibrato_rate` | 0.0 | 0.0-10.0 | 顫音 LFO 頻率（Hz） |
 | `vibrato_depth` | 0.0 | 0.0-100.0 | 顫音深度（音分；100 音分 = 1 半音） |
 
 **即時音高調變**：`pitch_bend` 與 `vibrato_rate`/`vibrato_depth` 透過每個取樣改變 KS 延遲緩衝區的有效讀取位置來實現。緩衝區預先預留 2.5 個半音的向下空間，使上下方向的音高變化都能正確運作。分數取樣內插（`read_at_fractional`）確保調變平滑無雜音。顫音 LFO 在 `process()` 中逐步推進，與 `pitch_bend` 相加後作用於所有活躍弦。
 
-典型木吉他參數設定：
+典型木吉他（古典）參數設定：
 ```
-@param brightness 0.25   # 較暗、木質感更強的音色
-@param feedback  0.9998  # 略長的空弦延音
-@param body_mix  1.0     # 完整的木吉他琴體共鳴（預設值）
+@param brightness 0.25            # 較暗、木質感更強的音色
+@param feedback  0.9998           # 略長的空弦延音
+@param body_mix  1.0              # 完整的木吉他琴體共鳴（預設值）
+@param pluck_pos 0.17             # 音孔上方（古典吉他感）
+@param dispersion_stages 0        # 尼龍弦（無非諧性）
+```
+
+鋼弦吉他預設：
+```
+@param brightness 0.6             # 較明亮的撥弦
+@param pluck_pos 0.14             # 標準撥片位置
+@param dispersion_stages 4        # 鋼弦非諧性
+@param dispersion_coeff 0.3       # 中等非諧性
+@param body_type 1                # 民謠吉他琴體（Dreadnought）
 ```
 
 - 阻尼係數：0.02-0.08（隨音高縮放 — 越低延音越長）
-- 撥弦位置：0.14（弦長的 1/7）
 - 停用條件：sample_count > 4000 且振幅 < 0.00001
 
 ---

@@ -105,6 +105,7 @@ bloop analyze file.wav diff               # 訊號微分 -> WAV
 bloop analyze file.wav integrate          # 訊號積分 -> WAV
 bloop analyze file.wav convolve           # 卷積混響 -> WAV
 bloop analyze file.wav convolve 5.0       # 指定衰減時間（秒）
+bloop analyze old.wav compare new.wav     # A/B 頻譜比較
 ```
 
 **分析模式：**
@@ -117,6 +118,7 @@ bloop analyze file.wav convolve 5.0       # 指定衰減時間（秒）
 | `diff` | WAV 檔案 | 音訊訊號的一階導數 |
 | `integrate` | WAV 檔案 | 音訊訊號的積分 |
 | `convolve` | WAV 檔案 | 與合成混響（Reverb）脈衝響應的卷積（Convolution） |
+| `compare` | 終端機 | A/B 比較：響度、亮度、頻率平衡、音高、衰減 |
 
 ### `bloop help`
 

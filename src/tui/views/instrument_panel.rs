@@ -22,6 +22,7 @@ impl<'a> InstrumentPanelView<'a> {
 fn instrument_display_name(inst: &InstrumentType) -> String {
     match inst {
         InstrumentType::Guitar => "Guitar (Karplus-Strong)".to_string(),
+        InstrumentType::AcousticGuitar => "Acoustic Guitar (Physical Model)".to_string(),
         InstrumentType::Piano => "Piano (Commuted Waveguide)".to_string(),
         InstrumentType::Drums => "Drum Kit (Modal Synthesis)".to_string(),
         InstrumentType::WaterDrop => "Water Drop (Minnaert)".to_string(),

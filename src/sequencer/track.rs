@@ -6,6 +6,8 @@ use crate::sequencer::event::{NoteEvent, TrackEvent};
 #[derive(Debug, Clone, PartialEq)]
 pub enum InstrumentType {
     Guitar,
+    /// Acoustic guitar with physical body modeling (DspGraph-driven).
+    AcousticGuitar,
     Piano,
     Drums,
     WaterDrop,
@@ -45,7 +47,7 @@ pub enum InstrumentType {
 impl InstrumentType {
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
-            "guitar" => Some(InstrumentType::Guitar),
+            "guitar" | "acoustic_guitar" => Some(InstrumentType::AcousticGuitar),
             "piano" => Some(InstrumentType::Piano),
             "drums" => Some(InstrumentType::Drums),
             "water_drop" | "waterdrop" | "water" => Some(InstrumentType::WaterDrop),

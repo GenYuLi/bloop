@@ -524,6 +524,115 @@ impl DspNode for FrictionModelNode {
     }
 }
 
+// ---------------------------------------------------------------------------
+// DispersionAllpass — cascaded first-order allpass for string inharmonicity
+// ---------------------------------------------------------------------------
+
+struct FirstOrderAllpass {
+    coeff: f32,
+    state: f32,
+}
+
+impl FirstOrderAllpass {
+    fn new(coeff: f32) -> Self {
+        Self { coeff, state: 0.0 }
+    }
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.coeff * x + self.state;
+        self.state = x - self.coeff * y;
+        y
+    }
+}
+
+pub struct DispersionAllpass {
+    stages: Vec<FirstOrderAllpass>,
+    num_stages: usize,
+    coefficient: f32,
+}
+
+impl DispersionAllpass {
+    pub fn new(num_stages: usize, coefficient: f32) -> Self {
+        let coeff = coefficient.clamp(-0.99, 0.99);
+        let stages = (0..num_stages).map(|_| FirstOrderAllpass::new(coeff)).collect();
+        Self {
+            stages,
+            num_stages,
+            coefficient: coeff,
+        }
+    }
+
+    pub fn process_sample(&mut self, input: &[f32], output: &mut [f32]) {
+        let x = input.first().copied().unwrap_or(0.0);
+        let mut val = x;
+        for stage in &mut self.stages {
+            val = stage.process(val);
+        }
+        if let Some(out) = output.first_mut() {
+            *out = val;
+        }
+    }
+}
+
+impl DspNode for DispersionAllpass {
+    fn name(&self) -> &str { "dispersion_ap" }
+    fn num_inputs(&self) -> usize { 1 }
+    fn num_outputs(&self) -> usize { 1 }
+
+    fn process_block(&mut self, inputs: &[&[f32]], outputs: &mut [&mut [f32]]) {
+        let input = inputs.first().copied().unwrap_or(&[]);
+        for (i, out) in outputs[0].iter_mut().enumerate() {
+            let x = input.get(i).copied().unwrap_or(0.0);
+            let mut val = x;
+            for stage in &mut self.stages {
+                val = stage.process(val);
+            }
+            *out = val;
+        }
+    }
+
+    fn set_param(&mut self, id: &str, value: f32) {
+        match id {
+            "stages" => {
+                let n = value as usize;
+                self.num_stages = n;
+                self.stages = (0..n).map(|_| FirstOrderAllpass::new(self.coefficient)).collect();
+            }
+            "coefficient" => {
+                self.coefficient = value.clamp(-0.99, 0.99);
+                for s in &mut self.stages {
+                    s.coeff = self.coefficient;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn get_param(&self, id: &str) -> Option<f32> {
+        match id {
+            "stages" => Some(self.num_stages as f32),
+            "coefficient" => Some(self.coefficient),
+            _ => None,
+        }
+    }
+
+    fn params(&self) -> Vec<ParamDescriptor> {
+        vec![
+            ParamDescriptor {
+                id: "stages", name: "Allpass Stages",
+                min: 0.0, max: 16.0, default: 4.0,
+                value: self.num_stages as f32,
+                unit: "", step: 1.0,
+            },
+            ParamDescriptor {
+                id: "coefficient", name: "AP Coefficient",
+                min: -0.99, max: 0.99, default: 0.5,
+                value: self.coefficient,
+                unit: "", step: 0.01,
+            },
+        ]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

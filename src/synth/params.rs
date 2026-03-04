@@ -5,7 +5,7 @@ use crate::synth::instrument::ParamDescriptor;
 /// without requiring an instrument instance.
 pub fn default_params(inst_type: &InstrumentType) -> Vec<ParamDescriptor> {
     match inst_type {
-        InstrumentType::Guitar => vec![
+        InstrumentType::Guitar | InstrumentType::AcousticGuitar => vec![
             ParamDescriptor {
                 id: "output_gain", name: "Output Gain",
                 min: 0.1, max: 1.0, default: 0.5, value: 0.5,

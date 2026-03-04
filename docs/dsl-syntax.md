@@ -210,7 +210,7 @@ Each symbol occupies one beat subdivision (determined by how many symbols per ba
 
 | DSL Name | Instrument |
 |----------|-----------|
-| `guitar` | Acoustic Guitar (Karplus-Strong) |
+| `guitar` / `acoustic_guitar` | Acoustic Guitar (KS + ModalBank body) |
 | `piano` | Piano (Commuted Waveguide) |
 | `drums` | Drum Kit (Modal Synthesis) |
 | `synth` / `lead` | Synth Lead (Square wave) |

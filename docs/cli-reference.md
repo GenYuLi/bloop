@@ -103,6 +103,7 @@ bloop analyze file.wav diff               # Differentiate signal -> WAV
 bloop analyze file.wav integrate          # Integrate signal -> WAV
 bloop analyze file.wav convolve           # Convolution reverb -> WAV
 bloop analyze file.wav convolve 5.0       # Specify decay time (seconds)
+bloop analyze old.wav compare new.wav     # A/B spectral comparison
 ```
 
 **Analysis modes:**
@@ -115,6 +116,7 @@ bloop analyze file.wav convolve 5.0       # Specify decay time (seconds)
 | `diff` | WAV file | First derivative of the audio signal |
 | `integrate` | WAV file | Integral of the audio signal |
 | `convolve` | WAV file | Convolution with a synthetic reverb impulse response |
+| `compare` | Terminal | A/B comparison: loudness, brightness, frequency balance, pitch, decay |
 
 ### `bloop help`
 
