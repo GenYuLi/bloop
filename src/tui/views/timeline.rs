@@ -65,9 +65,9 @@ impl<'a> Widget for TimelineView<'a> {
                 buf.set_string(inner.x.saturating_sub(0), y, ">", name_style);
             }
 
-            // Draw events as blocks
+            // Draw note events as blocks
             let color = track_colors[i % track_colors.len()];
-            for event in &track.events {
+            for event in track.events.iter().filter_map(|e| e.as_note()) {
                 let col_start = (event.beat / beats_per_col) as u16;
                 let col_end = col_start + (event.duration_beats / beats_per_col).max(1.0) as u16;
 

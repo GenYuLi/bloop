@@ -22,6 +22,10 @@ pub struct Song {
     pub tempo: f32, // BPM
     pub time_signature: TimeSignature,
     pub tracks: Vec<Track>,
+    /// Optional key signature label (e.g., "D minor", "G major"). Informational only.
+    pub key: Option<String>,
+    /// Swing amount: 0.5 = straight, > 0.5 = swing (e.g., 0.55 = light, 0.67 = hard).
+    pub swing: f32,
 }
 
 impl Song {
@@ -30,6 +34,8 @@ impl Song {
             tempo,
             time_signature: TimeSignature::default(),
             tracks: Vec::new(),
+            key: None,
+            swing: 0.5,
         }
     }
 

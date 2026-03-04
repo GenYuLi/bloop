@@ -39,6 +39,8 @@ a plucked-string sound.
 - **6-voice polyphony** with voice stealing
 - **Configurable KS blend** — asymmetric two-point average (0.55/0.45 default)
   gives slightly brighter tone than standard 0.5/0.5
+- **Real-time pitch bend and vibrato** — dynamic `read_at_fractional` offset
+  modulates the effective delay length per sample without glitching
 
 **Key parameters** (all editable via the parameter system):
 
@@ -46,8 +48,25 @@ a plucked-string sound.
 |-----------|---------|-------|-------------|
 | `output_gain` | 0.5 | 0.1-1.0 | Output volume scaling |
 | `feedback` | 0.9997 | 0.990-0.9999 | String energy retention per sample |
-| `brightness` | 0.5 | 0.0-1.0 | Excitation spectral brightness |
+| `brightness` | 0.5 | 0.0-1.0 | Excitation spectral brightness (0=dark/warm, 1=bright) |
 | `body_mix` | 1.0 | 0.0-1.0 | 1.0=acoustic body, 0.0=dry strings (electric) |
+| `pitch_bend` | 0.0 | -12 to +12 | Real-time pitch shift in semitones |
+| `vibrato_rate` | 0.0 | 0.0-10.0 | Vibrato LFO frequency (Hz) |
+| `vibrato_depth` | 0.0 | 0.0-100.0 | Vibrato depth in cents (100 cents = 1 semitone) |
+
+**Real-time pitch modulation**: `pitch_bend` and `vibrato_rate`/`vibrato_depth` are
+applied per-sample by changing the effective read position in the KS delay buffer.
+The buffer is pre-sized with 2.5 semitones of downward headroom so both upward and
+downward pitch changes stay in range. Fractional-sample interpolation (`read_at_fractional`)
+keeps the modulation smooth and artifact-free. The vibrato LFO advances in `process()`
+and is summed with `pitch_bend` before being applied to all active strings.
+
+Typical acoustic guitar settings:
+```
+@param brightness 0.25   # darker, woodier tone
+@param feedback  0.9998  # slightly longer open-string sustain
+@param body_mix  1.0     # full acoustic body resonance (default)
+```
 
 - Damping coefficient: 0.02-0.08 (scales with pitch — lower = longer sustain)
 - Pluck position: 0.14 (1/7 of string length)

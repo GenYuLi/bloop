@@ -90,7 +90,7 @@ impl<'a> Widget for InstrumentPanelView<'a> {
             Line::from(vec![
                 Span::styled("Notes: ", Style::default().fg(Color::Gray)),
                 Span::styled(
-                    format!("{}", track.events.len()),
+                    format!("{}", track.note_count()),
                     Style::default().fg(Color::White),
                 ),
             ]),

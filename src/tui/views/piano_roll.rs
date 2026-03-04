@@ -85,19 +85,28 @@ impl<'a> Widget for PianoRollView<'a> {
             }
         }
 
-        // Draw notes
-        for (idx, event) in track.events.iter().enumerate() {
-            if event.note > top_note || event.note < bottom_note {
+        // Draw notes — enumerate only Note events; selected_note_idx counts Notes only
+        let mut note_counter = 0usize;
+        for event in &track.events {
+            let note_event = match event.as_note() {
+                Some(n) => n,
+                None => continue,
+            };
+
+            let idx = note_counter;
+            note_counter += 1;
+
+            if note_event.note > top_note || note_event.note < bottom_note {
                 continue;
             }
-            let row = (top_note - event.note) as u16;
+            let row = (top_note - note_event.note) as u16;
             let y = inner.y + row;
             if y >= inner.y + inner.height {
                 continue;
             }
 
-            let col_start = ((event.beat - beat_start) * 2.0) as i32 + 4;
-            let col_end = col_start + (event.duration_beats * 2.0).max(1.0) as i32;
+            let col_start = ((note_event.beat - beat_start) * 2.0) as i32 + 4;
+            let col_end = col_start + (note_event.duration_beats * 2.0).max(1.0) as i32;
 
             let is_selected = self.app.selected_note_idx == Some(idx);
             let style = if is_selected {

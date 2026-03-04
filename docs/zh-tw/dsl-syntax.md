@@ -26,6 +26,8 @@ track beat drums {
 |------|------|------|
 | `@tempo` | `@tempo 120` | 每分鐘拍數（預設：120） |
 | `@time` | `@time 4/4` | 拍號（分子/分母） |
+| `@key` | `@key "A minor"` | 調號標籤（僅供標示用途） |
+| `@swing` | `@swing 0.57` | 搖擺感：0.5 = 直拍，> 0.5 = 搖擺（例如 0.67 = 強搖擺） |
 
 ## 音軌定義
 
@@ -44,12 +46,17 @@ track <名稱> <樂器> {
 
 | 指令 | 範例 | 說明 |
 |------|------|------|
-| `@param` | `@param feedback 0.9998` | 設定樂器參數 |
 | `@volume` | `@volume 0.7` | 音軌音量（0.0-1.0） |
 | `@transpose` | `@transpose +2` | 半音偏移（+/- 整數） |
 | `@duration` | `@duration 8bars` | 設定音軌長度（適用於環境音樂器） |
+| `@default` | `@default q` | 設定後續無 `:時值` 音符的預設時值 |
+| `@param` | `@param feedback 0.9998` | 在當前拍點設定樂器參數 |
 
-`@duration` 接受 `N bars`（例如 `8bars`）或 `N beats`（例如 `32beats`）格式。
+`@duration` 接受 `Nbars`（例如 `8bars`）或 `Nbeats`（例如 `32beats`）格式。
+
+`@default` 設定音符串中沒有 `:時值` 後綴的音符所使用的預設時值，可在音符串中任意位置出現，影響後續所有音符。
+
+`@param` 放在音符串內時，會在所在拍點觸發計時的參數變更事件。可在音軌中多次使用以自動化樂器參數。
 
 ## 旋律音符（Note）
 
@@ -222,13 +229,101 @@ G7:q        # G 屬七和弦
 | `sampler(<path>)` | 基於取樣的檔案播放 |
 | `audio(<path>)` | 音訊檔案播放 |
 
+## 表演技巧（Phase 2 新功能）
+
+### 滑音（Portamento）與走音（Glissando）
+
+使用 `~>`（平滑滑音）或 `->`（離散走音）在兩個音符之間滑動：
+
+```
+C4:q ~> E4:q    # 平滑 Portamento：音高從 C4 連續滑向 E4
+C4:q -> E4:q    # 離散 Glissando：逐半音階梯狀滑向 E4
+```
+
+### 後置修飾詞
+
+緊接在音符 token 後使用：
+
+```
+G4:q   bend(+2)            # 音符期間向上推弦 2 個半音
+A4:h   vibrato(5.0, 25c)   # 5.0 Hz、±25 音分深度的顫音
+C4:h   roll(16)            # 以十六分音符細分快速重複撥弦
+A4:q   trill(B4)           # A4 與 B4 之間快速交替演奏
+```
+
+多個修飾詞可以串接：
+
+```
+A4:h   bend(+1.5)   vibrato(4.0, 15c)
+```
+
+### @param 漸變（自動化）
+
+在指定時長內線性插值參數：
+
+```
+@param filter_cutoff 500 : 4beats   # 在 4 拍內漸變至 500
+@param brightness 0.8 : 2bars       # 在 2 小節內漸變至 0.8
+@param vibrato_depth 40 : q         # 在一個四分音符內完成漸變
+```
+
+時長格式：`Nbars`・`Nbeats`・任意時值符號（`q`、`h`、`w`、`e`、`s`）。
+
+---
+
+## 歌曲結構：段落與排列（Phase 2 新功能）
+
+使用 `section` 和 `arrange` 區塊，透過可重複使用的段落來編排多段歌曲。
+
+### 定義段落
+
+```
+section verse {
+    track melody guitar {
+        C4:q D4:q E4:q G4:q |
+    }
+    track beat drums {
+        K _ S _ K _ S _ |
+    }
+}
+
+section chorus {
+    track melody guitar {
+        E4:h G4:q E4:q |
+    }
+    track beat drums {
+        K H S H K H S H |
+    }
+}
+```
+
+### 排列段落
+
+```
+arrange {
+    verse x2
+    chorus
+    verse x2
+    chorus x2
+}
+```
+
+- 段落依序排列於時間軸上。
+- `x N` 將段落重複 N 次（預設為 1 次）。
+- **同名音軌**在不同段落中會合併為單一輸出音軌，事件自動偏移至正確的拍點位置。
+
+---
+
 ## 常用 @param 範例
 
 ```
 @param feedback 0.9998        # 吉他：弦振動回授係數
-@param brightness 0.7         # 吉他/鋼琴：音色明亮度
+@param brightness 0.25        # 吉他/鋼琴：音色明亮度（0=暗沉溫暖，1=明亮）
 @param output_gain 0.6        # 任何樂器：輸出音量
 @param body_mix 0.0           # 吉他：0=電吉他，1=木吉他
+@param pitch_bend +2.0        # 吉他：音高偏移（半音，±12）
+@param vibrato_rate 5.0       # 吉他：顫音 LFO 頻率（Hz）
+@param vibrato_depth 25.0     # 吉他：顫音深度（音分；100 音分 = 1 半音）
 @param filter_cutoff 2000     # 合成器主音：低通濾波器截止頻率（Hz）
 ```
 

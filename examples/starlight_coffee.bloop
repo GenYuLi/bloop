@@ -106,50 +106,58 @@ track melody piano {
 }
 
 
-# ── Guitar arpeggios — death bed picking pattern ──
+# ── Guitar arpeggios — acoustic fingerpicking (Travis-style waterfall) ──
+#
+# Pattern per bar: bass(thumb,loud) → 3rd → 5th → oct → 5th → 3rd → bass(softer) → rest
+# Uses proper open-position guitar voicings starting from bass strings,
+# with thumb/finger velocity contrast for an authentic acoustic feel.
 
 track arp guitar {
+    @volume 0.72
+    @param brightness 0.25    # warmer, darker acoustic tone
+    @param feedback 0.9998    # slightly longer string sustain
+
     # --- Intro (4 bars) ---
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
 
     # --- Verse (8 bars) ---
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
 
-    # --- Chorus (8 bars) ---
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    E3:e G3:e B3:e E4:e B3:e G3:e E3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
+    # --- Chorus (8 bars) — slightly fuller presence to match the soaring lead ---
+    F3:e@0.90 A3:e@0.65 C4:e@0.59 F4:e@0.53 C4:e@0.57 A3:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 B2:e@0.65 D3:e@0.59 G3:e@0.53 D3:e@0.57 B2:e@0.63 G2:e@0.83 _:e |
+    E3:e@0.90 G3:e@0.65 B3:e@0.59 E4:e@0.53 B3:e@0.57 G3:e@0.63 E3:e@0.83 _:e |
+    A2:e@0.90 C3:e@0.65 E3:e@0.59 A3:e@0.53 E3:e@0.57 C3:e@0.63 A2:e@0.83 _:e |
+    F3:e@0.90 A3:e@0.65 C4:e@0.59 F4:e@0.53 C4:e@0.57 A3:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 B2:e@0.65 D3:e@0.59 G3:e@0.53 D3:e@0.57 B2:e@0.63 G2:e@0.83 _:e |
+    C3:e@0.90 E3:e@0.65 G3:e@0.59 C4:e@0.53 G3:e@0.57 E3:e@0.63 C3:e@0.83 _:e |
+    C3:e@0.90 E3:e@0.65 G3:e@0.59 C4:e@0.53 G3:e@0.57 E3:e@0.63 C3:e@0.83 _:e |
 
     # --- Verse 2 (8 bars) ---
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e E4:e C4:e A3:e _:e |
-    F3:e A3:e C4:e F4:e C4:e A3:e F3:e _:e |
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
 
-    # --- Outro (4 bars) ---
-    C4:e E4:e G4:e C5:e G4:e E4:e C4:e _:e |
-    G3:e B3:e D4:e G4:e D4:e B3:e G3:e _:e |
-    A3:e C4:e E4:e A4:e _:h |
-    C4:e E4:e G4:e C5:e _:h |
+    # --- Outro (4 bars) — thinning out, peaceful resolution ---
+    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 _:e _:e |
+    A2:e@0.87 C3:e@0.60 E3:e@0.52 A3:e@0.44 _:h |
+    C3:e@0.85 E3:e@0.58 G3:e@0.50 C4:e@0.42 _:h |
 }
 
 

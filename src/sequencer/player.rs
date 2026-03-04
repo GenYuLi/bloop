@@ -1,6 +1,7 @@
 use crate::audio::import;
 use crate::dsp::eq::GraphicEq;
 use crate::dsp::graph::instrument::GraphInstrument;
+use crate::sequencer::event::TrackEvent;
 use crate::sequencer::song::Song;
 use crate::sequencer::track::InstrumentType;
 use crate::synth::drums::DrumKit;
@@ -114,6 +115,8 @@ struct TrackPlayState {
     audio_buffer: Option<Vec<f32>>,
     /// Playback offset in samples for audio file tracks
     audio_offset: u64,
+    /// Active ParamRamp events being interpolated.
+    active_ramps: Vec<TrackEvent>,
 }
 
 impl Player {
@@ -127,7 +130,7 @@ impl Player {
         for track in &song.tracks {
             let (mut inst, audio_buffer) = create_instrument(&track.instrument, sample_rate);
 
-            // Apply per-track instrument parameter overrides
+            // Apply per-track instrument parameter overrides (initial values only)
             for (param_id, value) in &track.instrument_params {
                 if let Err(e) = inst.set_param(param_id, *value) {
                     eprintln!("Warning: track '{}': {}", track.name, e);
@@ -143,6 +146,7 @@ impl Player {
                 active_notes: Vec::with_capacity(32),
                 audio_buffer,
                 audio_offset: 0,
+                active_ramps: Vec::new(),
             });
 
             // Set up per-track EQ
@@ -209,18 +213,18 @@ impl Player {
                 }
             } else {
                 // Instrument track: trigger events and process
-                // Trigger new events
                 while state.event_cursor < track.events.len() {
                     let event = &track.events[state.event_cursor];
-                    if event.beat <= current_beat {
-                        self.instruments[state.instrument_idx]
-                            .note_on(event.note, event.velocity);
-
-                        let off_beat = event.beat + event.duration_beats;
-                        let off_sec = off_beat * 60.0 / self.tempo;
-                        let off_sample = (off_sec * self.sample_rate) as u64;
-                        state.active_notes.push((event.note, off_sample));
-
+                    if event.beat() <= current_beat {
+                        dispatch_event(
+                            event,
+                            &mut self.instruments[state.instrument_idx],
+                            self.sample_rate,
+                            self.tempo,
+                            self.current_sample,
+                            &mut state.active_notes,
+                            &mut state.active_ramps,
+                        );
                         state.event_cursor += 1;
                     } else {
                         break;
@@ -236,6 +240,20 @@ impl Player {
                         false
                     } else {
                         true
+                    }
+                });
+
+                // Apply active ramps (control-rate parameter interpolation)
+                apply_ramps(
+                    &state.active_ramps,
+                    current_beat,
+                    &mut self.instruments[state.instrument_idx],
+                );
+                state.active_ramps.retain(|r| {
+                    if let TrackEvent::ParamRamp { end_beat, .. } = r {
+                        current_beat < *end_beat
+                    } else {
+                        false
                     }
                 });
 
@@ -271,6 +289,7 @@ impl Player {
 
         let block_end_sample = (self.current_sample + block_len as u64).min(self.total_samples);
         let block_end_beat = block_end_sample as f32 / self.sample_rate * self.tempo / 60.0;
+        let block_start_beat = self.current_sample as f32 / self.sample_rate * self.tempo / 60.0;
 
         let mut track_buf = [0.0f32; BLOCK_SIZE];
 
@@ -289,18 +308,19 @@ impl Player {
                 }
                 state.audio_offset += block_len as u64;
             } else {
-                // Trigger note_on events in this block window
+                // Trigger events in this block window
                 while state.event_cursor < track.events.len() {
                     let event = &track.events[state.event_cursor];
-                    if event.beat <= block_end_beat {
-                        self.instruments[state.instrument_idx]
-                            .note_on(event.note, event.velocity);
-
-                        let off_beat = event.beat + event.duration_beats;
-                        let off_sec = off_beat * 60.0 / self.tempo;
-                        let off_sample = (off_sec * self.sample_rate) as u64;
-                        state.active_notes.push((event.note, off_sample));
-
+                    if event.beat() <= block_end_beat {
+                        dispatch_event(
+                            event,
+                            &mut self.instruments[state.instrument_idx],
+                            self.sample_rate,
+                            self.tempo,
+                            self.current_sample,
+                            &mut state.active_notes,
+                            &mut state.active_ramps,
+                        );
                         state.event_cursor += 1;
                     } else {
                         break;
@@ -315,6 +335,21 @@ impl Player {
                         false
                     } else {
                         true
+                    }
+                });
+
+                // Apply active ramps at control rate (once per block, using block midpoint)
+                let mid_beat = (block_start_beat + block_end_beat) * 0.5;
+                apply_ramps(
+                    &state.active_ramps,
+                    mid_beat,
+                    &mut self.instruments[state.instrument_idx],
+                );
+                state.active_ramps.retain(|r| {
+                    if let TrackEvent::ParamRamp { end_beat, .. } = r {
+                        block_end_beat < *end_beat
+                    } else {
+                        false
                     }
                 });
 
@@ -351,6 +386,83 @@ impl Player {
             buffer.extend_from_slice(&block[..n]);
         }
         buffer
+    }
+}
+
+/// Dispatch a TrackEvent to the instrument, updating note/ramp state.
+fn dispatch_event(
+    event: &TrackEvent,
+    inst: &mut Box<dyn Instrument>,
+    sample_rate: f32,
+    tempo: f32,
+    current_sample: u64,
+    active_notes: &mut Vec<(u8, u64)>,
+    active_ramps: &mut Vec<TrackEvent>,
+) {
+    match event {
+        TrackEvent::Note(note_event) => {
+            inst.note_on(note_event.note, note_event.velocity);
+
+            // Apply expressive modifiers
+            if let Some(bend) = note_event.bend_semitones {
+                let _ = inst.set_param("pitch_bend", bend);
+            }
+            if let Some(ref vib) = note_event.vibrato {
+                let _ = inst.set_param("vibrato_rate", vib.rate_hz);
+                let _ = inst.set_param("vibrato_depth", vib.depth_cents);
+            }
+            if let Some(target) = note_event.target_note {
+                let _ = inst.set_param("slide_target", target as f32);
+                let slide_dur = note_event.duration_beats * 60.0 / tempo;
+                let _ = inst.set_param("slide_duration", slide_dur);
+                // slide_type: 0 = glissando, 1 = portamento
+                let slide_val = match note_event.slide_type {
+                    Some(crate::sequencer::event::SlideType::Portamento) => 1.0,
+                    _ => 0.0,
+                };
+                let _ = inst.set_param("slide_type", slide_val);
+            }
+
+            let off_beat = note_event.beat + note_event.duration_beats;
+            let off_sec = off_beat * 60.0 / tempo;
+            let off_sample = (off_sec * sample_rate) as u64;
+            active_notes.push((note_event.note, off_sample));
+        }
+
+        TrackEvent::ParamChange { param, value, .. } => {
+            let _ = inst.set_param(param, *value);
+        }
+
+        TrackEvent::PitchBend { semitones, .. } => {
+            let _ = inst.set_param("pitch_bend", *semitones);
+        }
+
+        TrackEvent::ParamRamp { .. } => {
+            // Store for per-block interpolation
+            active_ramps.push(event.clone());
+        }
+    }
+}
+
+/// Apply active ParamRamp events at the given beat (control-rate, once per block).
+fn apply_ramps(
+    active_ramps: &[TrackEvent],
+    current_beat: f32,
+    inst: &mut Box<dyn Instrument>,
+) {
+    for ramp in active_ramps {
+        if let TrackEvent::ParamRamp {
+            start_beat,
+            end_beat,
+            param,
+            start_value,
+            end_value,
+        } = ramp
+        {
+            let t = ((current_beat - start_beat) / (end_beat - start_beat)).clamp(0.0, 1.0);
+            let value = start_value + (end_value - start_value) * t;
+            let _ = inst.set_param(param, value);
+        }
     }
 }
 

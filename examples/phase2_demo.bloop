@@ -1,0 +1,79 @@
+# phase2_demo.bloop
+#
+# Phase 2 Expressive Features Demo
+#
+# Showcases every new Phase 2 capability:
+#   @key, @swing             — global feel directives
+#   @default                 — inline default-duration change within a track
+#   ~>  (portamento)         — smooth pitch slide to next note
+#   ->  (glissando)          — discrete stepped slide to next note
+#   vibrato(rate, depth)     — per-note vibrato modifier
+#   bend(+semitones)         — per-note pitch bend modifier
+#   roll(subdivisions)       — split a note into rapid re-strikes
+#   @param name value        — real-time instrument parameter change
+
+@tempo 92
+@time 4/4
+@key "A minor"
+@swing 0.57
+
+# ── Lead guitar: expressive blues phrases ──────────────────────────────────
+
+track lead guitar {
+    @volume 0.80
+    @default q
+
+    # Bar 1: smooth portamento from E4 up to A4, vibrato on the arrival note
+    E4:h ~> A4:h vibrato(5.0, 20c) |
+
+    # Bar 2: discrete glissando steps up the minor triad, then resolve
+    A4 -> C5:h G4 E4 |
+
+    # Bar 3: classic blues bend (+2 semitones) then step back down
+    G4 bend(+2) A4 E4 D4 |
+
+    # Bar 4: roll the root into rapid 8th-note re-strikes, then cadence
+    A4:h roll(8) G4 E4 |
+}
+
+# ── Rhythm guitar: arpeggio with mid-track vibrato via @param ──────────────
+
+track arp guitar {
+    @volume 0.55
+    @default e
+
+    # Bars 1-2: clean, dry picking
+    C4 E4 G4 A4 G4 E4 C4 _:e |
+    C4 E4 G4 A4 G4 E4 C4 _:e |
+
+    # Bar 3: enable vibrato live via @param (fires at beat 8)
+    @param vibrato_rate 5.5
+    @param vibrato_depth 25.0
+    A3 C4 E4 A4 E4 C4 A3 _:e |
+
+    # Bar 4: clear vibrato, final Am arpeggio
+    @param vibrato_rate 0.0
+    @param vibrato_depth 0.0
+    F3 A3 C4 F4 C4 A3 F3 _:e |
+}
+
+# ── Bass ───────────────────────────────────────────────────────────────────
+
+track bass synth_bass {
+    @volume 0.65
+    @default h
+
+    A2 _:h |
+    A2 _:h |
+    G2 _:h |
+    F2 _:h |
+}
+
+# ── Drums ──────────────────────────────────────────────────────────────────
+
+track beat drums {
+    K _ H S _ H K _ |
+    K _ H S _ H _ H |
+    K _ H S _ H K _ |
+    K _ H S _ _ _ _ |
+}

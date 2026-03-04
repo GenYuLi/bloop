@@ -434,12 +434,7 @@ fn play_demo() -> Result<(), Box<dyn std::error::Error>> {
     let mut beat = 0.0;
     for (name, dur) in &notes {
         if let Some(midi) = note_name_to_midi(name) {
-            melody.add_event(NoteEvent {
-                beat,
-                duration_beats: *dur,
-                note: midi,
-                velocity: 0.8,
-            });
+            melody.add_note_event(NoteEvent::new(beat, *dur, midi, 0.8));
         }
         beat += dur;
     }
@@ -450,39 +445,19 @@ fn play_demo() -> Result<(), Box<dyn std::error::Error>> {
     for bar in 0..2 {
         let offset = bar as f32 * 4.0;
         // Kick on 1 and 3
-        beat_track.add_event(NoteEvent {
-            beat: offset,
-            duration_beats: 0.5,
-            note: drums::KICK_NOTE,
-            velocity: 0.9,
-        });
-        beat_track.add_event(NoteEvent {
-            beat: offset + 2.0,
-            duration_beats: 0.5,
-            note: drums::KICK_NOTE,
-            velocity: 0.9,
-        });
+        beat_track.add_note_event(NoteEvent::new(offset, 0.5, drums::KICK_NOTE, 0.9));
+        beat_track.add_note_event(NoteEvent::new(offset + 2.0, 0.5, drums::KICK_NOTE, 0.9));
         // Snare on 2 and 4
-        beat_track.add_event(NoteEvent {
-            beat: offset + 1.0,
-            duration_beats: 0.5,
-            note: drums::SNARE_NOTE,
-            velocity: 0.85,
-        });
-        beat_track.add_event(NoteEvent {
-            beat: offset + 3.0,
-            duration_beats: 0.5,
-            note: drums::SNARE_NOTE,
-            velocity: 0.85,
-        });
+        beat_track.add_note_event(NoteEvent::new(offset + 1.0, 0.5, drums::SNARE_NOTE, 0.85));
+        beat_track.add_note_event(NoteEvent::new(offset + 3.0, 0.5, drums::SNARE_NOTE, 0.85));
         // Hi-hat on every eighth note
         for i in 0..8 {
-            beat_track.add_event(NoteEvent {
-                beat: offset + i as f32 * 0.5,
-                duration_beats: 0.25,
-                note: drums::HIHAT_CLOSED_NOTE,
-                velocity: 0.6,
-            });
+            beat_track.add_note_event(NoteEvent::new(
+                offset + i as f32 * 0.5,
+                0.25,
+                drums::HIHAT_CLOSED_NOTE,
+                0.6,
+            ));
         }
     }
     song.add_track(beat_track);

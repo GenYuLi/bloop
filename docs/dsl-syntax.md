@@ -24,6 +24,8 @@ track beat drums {
 |-----------|---------|-------------|
 | `@tempo` | `@tempo 120` | Beats per minute (default: 120) |
 | `@time` | `@time 4/4` | Time signature (numerator/denominator) |
+| `@key` | `@key "A minor"` | Key signature label (informational only) |
+| `@swing` | `@swing 0.57` | Swing factor: 0.5 = straight, > 0.5 = swing (e.g. 0.67 = hard) |
 
 ## Track Definition
 
@@ -42,12 +44,20 @@ Used inside a track block:
 
 | Directive | Example | Description |
 |-----------|---------|-------------|
-| `@param` | `@param feedback 0.9998` | Set an instrument parameter |
 | `@volume` | `@volume 0.7` | Track volume (0.0-1.0) |
 | `@transpose` | `@transpose +2` | Semitone offset (+/- integer) |
 | `@duration` | `@duration 8bars` | Set track length for ambient instruments |
+| `@default` | `@default q` | Default note duration for notes with no `:duration` |
+| `@param` | `@param feedback 0.9998` | Set an instrument parameter at the current beat |
 
 `@duration` accepts `Nbars` (e.g. `8bars`) or `Nbeats` (e.g. `32beats`).
+
+`@default` sets the duration assumed when a note token has no `:duration` suffix.
+It can appear anywhere in the note stream and affects all subsequent notes.
+
+`@param` placed inside the note stream fires at the beat where it appears,
+creating a timed parameter change event. Multiple `@param` directives can be
+placed throughout the track to automate instrument parameters.
 
 ## Melodic Notes
 
@@ -220,13 +230,111 @@ Each symbol occupies one beat subdivision (determined by how many symbols per ba
 | `sampler(<path>)` | Sample-based playback from file |
 | `audio(<path>)` | Audio file playback |
 
+## Expressive Performance Techniques
+
+### Portamento and Glissando
+
+Slide from one note to the next using `~>` (smooth portamento) or `->` (discrete glissando):
+
+```
+C4:q ~> E4:q    # Smooth portamento: pitch glides continuously C4 → E4
+C4:q -> E4:q    # Glissando: steps discretely through semitones C4 → E4
+```
+
+The source note's duration is its own held length; the target note's duration
+controls how long it rings after the slide arrives.
+
+### Post-Note Modifiers
+
+Apply expressive modifiers immediately after a note token:
+
+```
+G4:q   bend(+2)            # Bend up 2 semitones during the note
+A4:h   vibrato(5.0, 25c)   # Vibrato at 5.0 Hz, ±25 cent depth
+C4:h   roll(16)            # Rapid re-strike as 16th-note subdivisions
+A4:q   trill(B4)           # Rapid alternation between A4 and B4
+```
+
+Multiple modifiers can be chained on one note:
+
+```
+A4:h   bend(+1.5)   vibrato(4.0, 15c)
+```
+
+### @param Ramp (Automation)
+
+Linearly interpolate a parameter over a duration:
+
+```
+@param filter_cutoff 500 : 4beats   # ramp to 500 over 4 beats
+@param brightness 0.8 : 2bars       # ramp to 0.8 over 2 bars
+@param vibrato_depth 40 : q         # ramp over a quarter note
+```
+
+Ramp duration formats: `Nbars` · `Nbeats` · any note symbol (`q`, `h`, `w`, `e`, `s`).
+
+The ramp fires from the current parameter value to the target value, interpolated
+at control rate (once per audio block, 64 samples).
+
+---
+
+## Song Structure: Sections and Arrangement
+
+Use `section` and `arrange` blocks to compose multi-part songs from reusable
+sections instead of writing every track end-to-end.
+
+### Defining Sections
+
+```
+section verse {
+    track melody guitar {
+        C4:q D4:q E4:q G4:q |
+    }
+    track beat drums {
+        K _ S _ K _ S _ |
+    }
+}
+
+section chorus {
+    track melody guitar {
+        E4:h G4:q E4:q |
+    }
+    track beat drums {
+        K H S H K H S H |
+    }
+}
+```
+
+Each `section` block contains one or more `track` blocks, just like a top-level file.
+
+### Arranging Sections
+
+```
+arrange {
+    verse x2
+    chorus
+    verse x2
+    chorus x2
+}
+```
+
+- Sections are laid out sequentially in time.
+- `x N` repeats a section N times (default 1).
+- Tracks with the **same name** across sections are merged into one output track;
+  their events are offset to the correct beat position automatically.
+
+---
+
 ## Common @param Examples
 
 ```
 @param feedback 0.9998        # Guitar: string feedback coefficient
-@param brightness 0.7         # Guitar/Piano: tonal brightness
+@param brightness 0.25        # Guitar/Piano: tonal brightness (0=dark, 1=bright)
 @param output_gain 0.6        # Any: output volume
 @param body_mix 0.0           # Guitar: 0=electric, 1=acoustic
+@param pitch_bend +2.0        # Guitar: pitch shift in semitones (±12)
+@param vibrato_rate 5.0       # Guitar: vibrato LFO rate (Hz)
+@param vibrato_depth 25.0     # Guitar: vibrato depth (cents; 100c = 1 semitone)
 @param filter_cutoff 2000     # SynthLead: LP filter cutoff (Hz)
 ```
 

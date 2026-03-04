@@ -12,6 +12,7 @@ const MAX_VOICES: usize = 6; // A guitar has 6 strings
 /// 2. Two-point averaging filter (classic KS damping)
 /// 3. Frequency-dependent damping (higher notes decay faster)
 /// 4. Shaped noise excitation at the pluck point
+/// 5. Dynamic read-position for real-time pitch bend / vibrato
 struct GuitarString {
     delay_line: DelayLine,
     /// Classic KS two-point average filter for string damping
@@ -25,9 +26,16 @@ struct GuitarString {
     feedback: f32,
     /// KS averaging blend: weight for current sample vs previous
     ks_blend: f32,
+    /// Exact delay in samples for the un-bent base pitch.
+    base_delay: f32,
 }
 
 impl GuitarString {
+    /// Max downward pitch bend headroom in semitones. The delay buffer is
+    /// pre-sized for this many semitones below the played note so that
+    /// negative pitch-bend values stay in range.
+    const MAX_BEND_DOWN: f32 = 2.5;
+
     fn new(sample_rate: f32) -> Self {
         Self {
             delay_line: DelayLine::new((sample_rate / 80.0) as usize), // lowest note ~80Hz
@@ -38,32 +46,43 @@ impl GuitarString {
             sample_count: 0,
             feedback: 0.9997,
             ks_blend: 0.55,
+            base_delay: 0.0,
         }
     }
 
     fn pluck(&mut self, note: u8, velocity: f32, sample_rate: f32, feedback: f32, ks_blend: f32) {
-        let freq = midi_to_freq(note);
-        self.delay_line = DelayLine::for_frequency(freq, sample_rate);
+        let base_freq = midi_to_freq(note);
+        self.base_delay = sample_rate / base_freq;
 
+        // Size the buffer to accommodate downward bends up to MAX_BEND_DOWN semitones.
+        // This lets read_at_fractional always find a valid position even when
+        // pitch_offset is negative (flat/down bend).
+        let min_freq = base_freq / 2.0_f32.powf(Self::MAX_BEND_DOWN / 12.0);
+        let max_delay = sample_rate / min_freq;
+        let buf_size = (max_delay.ceil() as usize) + 2; // +2 for interpolation safety
+
+        self.delay_line = DelayLine::new(buf_size);
         self.feedback = feedback;
         self.ks_blend = ks_blend;
 
         // Higher notes get more damping (strings lose energy faster at high frequencies)
-        // Reduced range (0.02-0.08) for longer sustain
         let brightness = 0.02 + 0.06 * (1.0 - note as f32 / 127.0);
         self.damping_filter = OnePole::new(brightness);
         self.prev_sample = 0.0;
 
-        // Fill delay line with shaped noise burst (excitation)
+        // Fill only the base-pitch region with shaped noise. The extra samples
+        // beyond base_delay (the bend headroom) are left silent (zero).
+        let base_len = self.base_delay.round() as usize;
         let mut rng = NoiseGen::new(note as u32 * 1000 + (velocity * 100.0) as u32);
-        let len = self.delay_line.length();
         self.delay_line.fill_with(|i| {
-            let pos = i as f32 / len as f32;
-            // Shape: emphasize the pluck point (around 1/7 of string length)
-            // This creates the characteristic brightness of a guitar pluck
-            let pluck_pos = 0.14;
-            let shape = (std::f32::consts::PI * pos / pluck_pos).sin().abs();
-            rng.white() * velocity * shape.min(1.0)
+            if i < base_len {
+                let pos = i as f32 / base_len as f32;
+                let pluck_pos = 0.14;
+                let shape = (std::f32::consts::PI * pos / pluck_pos).sin().abs();
+                rng.white() * velocity * shape.min(1.0)
+            } else {
+                0.0
+            }
         });
 
         self.note = note;
@@ -71,16 +90,30 @@ impl GuitarString {
         self.sample_count = 0;
     }
 
-    fn process(&mut self) -> f32 {
+    /// Process one sample.  `pitch_offset_semitones` shifts the pitch in
+    /// real-time (positive = up, negative = down) by changing the effective
+    /// read position in the delay buffer.  This implements both pitch-bend
+    /// and vibrato without glitching because fractional interpolation keeps
+    /// the read position continuous.
+    fn process(&mut self, pitch_offset_semitones: f32) -> f32 {
         if !self.active {
             return 0.0;
         }
 
-        // Read with fractional delay interpolation for accurate pitch
-        let output = self.delay_line.read();
+        // Compute the desired delay length for the bent pitch.
+        // pitch_offset > 0  →  shorter period  →  higher pitch
+        // pitch_offset < 0  →  longer period   →  lower pitch (needs buffer headroom)
+        let desired_delay = self.base_delay / 2.0_f32.powf(pitch_offset_semitones / 12.0);
+
+        // read_at_fractional(offset=0) reads the oldest sample (buf_len samples ago).
+        // To read exactly `desired_delay` samples ago, advance forward by
+        // (buf_len – desired_delay) from the write pointer.
+        let buf_len = self.delay_line.length() as f32;
+        let forward_offset = (buf_len - desired_delay).max(0.0);
+
+        let output = self.delay_line.read_at_fractional(forward_offset);
 
         // Classic Karplus-Strong: two-point averaging filter
-        // Asymmetric blend (0.55/0.45) preserves slightly more brightness
         let averaged = self.ks_blend * output + (1.0 - self.ks_blend) * self.prev_sample;
         self.prev_sample = output;
 
@@ -92,8 +125,7 @@ impl GuitarString {
 
         self.sample_count += 1;
 
-        // Check if string has decayed enough to deactivate
-        // Lowered threshold and raised minimum samples for longer sustain
+        // Deactivate when the string has fully decayed
         if self.sample_count > 4000 && output.abs() < 0.00001 {
             self.active = false;
         }
@@ -154,6 +186,7 @@ impl BodyResonance {
 /// - Classic KS two-point averaging for natural damping
 /// - Acoustic body resonance model
 /// - Strum support with configurable stagger delay
+/// - Real-time pitch bend and vibrato via dynamic read-position modulation
 pub struct Guitar {
     strings: [GuitarString; MAX_VOICES],
     body: BodyResonance,
@@ -170,6 +203,14 @@ pub struct Guitar {
     pub feedback: f32,
     /// Brightness control: 0=dark, 1=bright (default 0.5)
     pub brightness: f32,
+    /// Pitch bend in semitones (±12).  Set via `set_param("pitch_bend", v)`.
+    pub pitch_bend: f32,
+    /// Vibrato LFO rate in Hz (0–10).
+    pub vibrato_rate: f32,
+    /// Vibrato depth in cents (0–100).  100 cents = 1 semitone.
+    pub vibrato_depth: f32,
+    /// Internal LFO phase accumulator (radians).
+    vibrato_phase: f32,
 }
 
 impl Guitar {
@@ -184,6 +225,10 @@ impl Guitar {
             output_gain: 0.5,
             feedback: 0.9997,
             brightness: 0.5,
+            pitch_bend: 0.0,
+            vibrato_rate: 0.0,
+            vibrato_depth: 0.0,
+            vibrato_phase: 0.0,
         }
     }
 
@@ -261,9 +306,17 @@ impl Instrument for Guitar {
             self.strum_queue.retain(|&(_, _, delay)| delay > self.strum_counter - 1);
         }
 
+        // Compute per-sample vibrato LFO contribution.
+        let vibrato_semitones = (self.vibrato_depth / 100.0) * self.vibrato_phase.sin();
+        self.vibrato_phase += 2.0 * std::f32::consts::PI * self.vibrato_rate / self.sample_rate;
+        if self.vibrato_phase >= 2.0 * std::f32::consts::PI {
+            self.vibrato_phase -= 2.0 * std::f32::consts::PI;
+        }
+        let total_pitch = self.pitch_bend + vibrato_semitones;
+
         let mut out = 0.0;
         for string in &mut self.strings {
-            out += string.process();
+            out += string.process(total_pitch);
         }
         // Scale down to prevent clipping with multiple strings
         let dry = out * self.output_gain;
@@ -311,6 +364,21 @@ impl Instrument for Guitar {
                 min: 0.0, max: 1.0, default: 1.0, value: self.body_mix,
                 unit: "", step: 0.01,
             },
+            ParamDescriptor {
+                id: "pitch_bend", name: "Pitch Bend",
+                min: -12.0, max: 12.0, default: 0.0, value: self.pitch_bend,
+                unit: "st", step: 0.1,
+            },
+            ParamDescriptor {
+                id: "vibrato_rate", name: "Vibrato Rate",
+                min: 0.0, max: 10.0, default: 0.0, value: self.vibrato_rate,
+                unit: "Hz", step: 0.1,
+            },
+            ParamDescriptor {
+                id: "vibrato_depth", name: "Vibrato Depth",
+                min: 0.0, max: 100.0, default: 0.0, value: self.vibrato_depth,
+                unit: "ct", step: 1.0,
+            },
         ]
     }
 
@@ -320,6 +388,9 @@ impl Instrument for Guitar {
             "feedback" => self.feedback = value.clamp(0.990, 0.9999),
             "brightness" => self.brightness = value.clamp(0.0, 1.0),
             "body_mix" => self.body_mix = value.clamp(0.0, 1.0),
+            "pitch_bend" => self.pitch_bend = value.clamp(-12.0, 12.0),
+            "vibrato_rate" => self.vibrato_rate = value.clamp(0.0, 10.0),
+            "vibrato_depth" => self.vibrato_depth = value.clamp(0.0, 100.0),
             _ => return Err(format!("Unknown guitar param: '{}'", id)),
         }
         Ok(())
@@ -331,6 +402,9 @@ impl Instrument for Guitar {
             "feedback" => Some(self.feedback),
             "brightness" => Some(self.brightness),
             "body_mix" => Some(self.body_mix),
+            "pitch_bend" => Some(self.pitch_bend),
+            "vibrato_rate" => Some(self.vibrato_rate),
+            "vibrato_depth" => Some(self.vibrato_depth),
             _ => None,
         }
     }

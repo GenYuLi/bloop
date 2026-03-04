@@ -75,10 +75,11 @@ pub fn load_song_from_toml(toml_str: &str) -> Result<Song, String> {
             Vec::new()
         } else {
             match instrument {
-                InstrumentType::Drums => crate::dsl::parser::parse_drum_events(content),
-                _ => crate::dsl::parser::parse_melodic_events(content),
+                InstrumentType::Drums => crate::dsl::parser::parse_drum_events(content)
+                    .map_err(|e| format!("Error in track '{}': {}", tc.name, e))?,
+                _ => crate::dsl::parser::parse_melodic_events(content)
+                    .map_err(|e| format!("Error in track '{}': {}", tc.name, e))?,
             }
-            .map_err(|e| format!("Error in track '{}': {}", tc.name, e))?
         };
 
         song.add_track(track);

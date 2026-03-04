@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use crate::dsp::graph::definition::GraphDefinition;
-use crate::sequencer::event::NoteEvent;
+use crate::sequencer::event::{NoteEvent, TrackEvent};
 
 /// The type of instrument assigned to this track.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,12 +74,12 @@ impl InstrumentType {
 pub struct Track {
     pub name: String,
     pub instrument: InstrumentType,
-    pub events: Vec<NoteEvent>,
+    pub events: Vec<TrackEvent>,
     pub volume: f32,
     /// Per-track EQ settings (10 bands, gains in dB).
     /// None means flat (no EQ applied).
     pub eq_gains: Option<[f32; 10]>,
-    /// Per-track instrument parameter overrides.
+    /// Per-track instrument parameter overrides (applied before playback starts).
     pub instrument_params: HashMap<String, f32>,
 }
 
@@ -95,21 +95,33 @@ impl Track {
         }
     }
 
-    pub fn add_event(&mut self, event: NoteEvent) {
+    /// Add a TrackEvent.
+    pub fn add_event(&mut self, event: TrackEvent) {
         self.events.push(event);
+    }
+
+    /// Convenience: add a plain NoteEvent wrapped as TrackEvent::Note.
+    pub fn add_note_event(&mut self, event: NoteEvent) {
+        self.events.push(TrackEvent::Note(event));
     }
 
     /// Sort events by beat time.
     pub fn sort_events(&mut self) {
         self.events
-            .sort_by(|a, b| a.beat.partial_cmp(&b.beat).unwrap());
+            .sort_by(|a, b| a.beat().partial_cmp(&b.beat()).unwrap());
     }
 
-    /// Get the total duration of this track in beats.
+    /// Get the total duration of this track in beats (based on Note events only).
     pub fn duration_beats(&self) -> f32 {
         self.events
             .iter()
-            .map(|e| e.beat + e.duration_beats)
+            .filter_map(|e| e.as_note())
+            .map(|n| n.beat + n.duration_beats)
             .fold(0.0f32, f32::max)
+    }
+
+    /// Count of Note events only (used by TUI).
+    pub fn note_count(&self) -> usize {
+        self.events.iter().filter(|e| e.as_note().is_some()).count()
     }
 }

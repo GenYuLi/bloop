@@ -1,4 +1,4 @@
-use crate::sequencer::event::NoteEvent;
+use crate::sequencer::event::{NoteEvent, TrackEvent};
 use crate::sequencer::song::Song;
 use crate::sequencer::track::{InstrumentType, Track};
 
@@ -102,22 +102,34 @@ impl App {
 
     pub fn add_note(&mut self) {
         if let Some(track) = self.song.tracks.get_mut(self.selected_track) {
-            track.events.push(NoteEvent {
-                beat: self.cursor_beat,
-                duration_beats: 1.0,
-                note: self.cursor_note,
-                velocity: 0.8,
-            });
+            track.events.push(TrackEvent::Note(NoteEvent::new(
+                self.cursor_beat,
+                1.0,
+                self.cursor_note,
+                0.8,
+            )));
             track.sort_events();
             self.status_message = format!("Added note at beat {:.1}", self.cursor_beat);
         }
     }
 
     pub fn delete_selected_note(&mut self) {
-        if let Some(idx) = self.selected_note_idx {
+        if let Some(note_idx) = self.selected_note_idx {
             if let Some(track) = self.song.tracks.get_mut(self.selected_track) {
-                if idx < track.events.len() {
-                    track.events.remove(idx);
+                // Find the nth Note event in the events Vec
+                let mut counter = 0usize;
+                let mut events_idx = None;
+                for (i, event) in track.events.iter().enumerate() {
+                    if event.as_note().is_some() {
+                        if counter == note_idx {
+                            events_idx = Some(i);
+                            break;
+                        }
+                        counter += 1;
+                    }
+                }
+                if let Some(i) = events_idx {
+                    track.events.remove(i);
                     self.selected_note_idx = None;
                     self.status_message = "Note deleted".to_string();
                 }
