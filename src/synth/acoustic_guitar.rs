@@ -6,6 +6,19 @@ use crate::dsp::graph::nodes::processors::DispersionAllpass;
 use crate::dsp::noise::NoiseGen;
 use crate::synth::instrument::{midi_to_freq, Instrument, ParamDescriptor};
 
+/// Body excitation burst decay rate.
+/// One e-folding (decay to 37%) in ~80ms: e^(-1/(0.08*44100)) ≈ 0.999717.
+/// Effectively silent (<1%) after ~370ms.
+const BODY_EXCITATION_DECAY: f32 = 0.999_717;
+/// How much of note velocity feeds the body excitation burst
+const BODY_EXCITATION_VEL_SCALE: f32 = 0.6;
+/// Maximum accumulated body excitation (clamps chord stacking)
+const BODY_EXCITATION_MAX: f32 = 1.5;
+/// Below this threshold, body excitation is considered silent
+const BODY_EXCITATION_THRESHOLD: f32 = 0.0001;
+/// Fraction of dry string signal continuously fed to body resonator
+const STRING_BODY_COUPLING: f32 = 0.05;
+
 const MAX_VOICES: usize = 6;
 
 /// A single acoustic guitar string with extended Karplus-Strong synthesis
@@ -132,7 +145,7 @@ impl AcousticString {
 /// Acoustic guitar synthesizer using DspGraph-era physical modeling nodes.
 ///
 /// Each of the 6 strings uses:
-/// - Comb-shaped noise excitation (pluck position + pick width)
+/// - Sine-envelope noise excitation (pluck position shapes harmonic content)
 /// - Karplus-Strong delay loop with averaging filter
 /// - Dispersion allpass cascade for steel-string inharmonicity
 /// - One-pole damping filter
@@ -161,6 +174,11 @@ pub struct AcousticGuitar {
     pub body_type: f32, // 0 = classical, 1 = dreadnought
 
     vibrato_phase: f32,
+
+    // Body transient excitation: simulates the broadband pluck impulse transmitted
+    // through the bridge to the body — what gives acoustic guitars their "knock"
+    body_excitation: f32,
+    body_noise: NoiseGen,
 }
 
 impl AcousticGuitar {
@@ -184,6 +202,8 @@ impl AcousticGuitar {
             dispersion_coeff: 0.5,
             body_type: 0.0,
             vibrato_phase: 0.0,
+            body_excitation: 0.0,
+            body_noise: NoiseGen::new(42),
         }
     }
 
@@ -248,6 +268,12 @@ impl Instrument for AcousticGuitar {
             self.dispersion_stages as usize,
             self.dispersion_coeff,
         );
+        // Inject broadband body excitation burst — simulates pluck impulse
+        // transmitted through bridge to resonating body. This is what gives
+        // acoustic guitars their characteristic "knock" and wooden body feel.
+        // Accumulate so chord strums stack up naturally.
+        self.body_excitation = (self.body_excitation + velocity * BODY_EXCITATION_VEL_SCALE)
+            .min(BODY_EXCITATION_MAX);
     }
 
     fn note_off(&mut self, note: u8) {
@@ -294,19 +320,26 @@ impl Instrument for AcousticGuitar {
         }
         let dry = string_mix * self.output_gain;
 
-        // Apply body resonance via ModalBank
-        // Matches old guitar.rs BodyResonance exactly:
-        //   body = sum of bandpass modes (ModalBank output)
-        //   body_colored = dry * 0.65 + body
-        //   final = dry * (1 - body_mix) + body_colored * body_mix
+        // Apply body resonance via ModalBank — purely additive.
+        // Two inputs to the body:
+        //  1. Broadband noise burst (body_excitation): simulates the pluck transient
+        //     transmitted through bridge → excites body modes regardless of note pitch
+        //  2. Dry string signal (small coupling): ongoing string→body coupling
+        // This combination gives the characteristic "wooden knock" attack + warm sustain.
         if self.body_mix > 0.001 {
-            let input = [dry];
-            let mut body_out = [0.0f32];
-            let input_slices: Vec<&[f32]> = vec![&input];
-            let mut out_slice: Vec<&mut [f32]> = vec![&mut body_out[..]];
-            self.body.process_block(&input_slices, &mut out_slice);
-            let body_colored = dry * 0.65 + body_out[0];
-            dry * (1.0 - self.body_mix) + body_colored * self.body_mix
+            // Broadband burst: excites ALL body modes at pluck time
+            let burst = if self.body_excitation > BODY_EXCITATION_THRESHOLD {
+                let noise = self.body_noise.white() * self.body_excitation;
+                self.body_excitation *= BODY_EXCITATION_DECAY;
+                noise
+            } else {
+                self.body_excitation = 0.0;
+                0.0
+            };
+            // Small ongoing string coupling + burst → body resonator
+            let body_input = dry * STRING_BODY_COUPLING + burst;
+            let body_out = self.body.process_one(body_input);
+            dry + body_out * self.body_mix
         } else {
             dry
         }
