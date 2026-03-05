@@ -36,32 +36,50 @@ impl ModalBank {
         });
     }
 
-    /// Classical guitar body: warm, round, mid-focused.
-    /// Based on typical Torres-style resonances.
-    /// Gains are kept low — body adds subtle coloring on top of dry string signal.
+    /// Classical guitar body: warm, round, resonant.
+    /// High-Q modes ring long enough (~25-50ms) to create audible wooden box character.
     pub fn classical_guitar(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
-        // Matched to old guitar.rs BodyResonance: 3 filters, low gains
-        // ~100Hz warmth (was 0.3 gain in old code)
-        bank.add_mode(100.0, 2.0, 0.30);
-        // ~250Hz wood character (was 0.25)
-        bank.add_mode(250.0, 1.5, 0.25);
-        // ~450Hz presence (was 0.15)
-        bank.add_mode(450.0, 1.0, 0.15);
+        // Helmholtz air resonance: the "thump" you feel when tapping the soundhole
+        // ring_time ≈ Q/(π·f) = 10/(π·97) ≈ 33ms
+        bank.add_mode(97.0, 10.0, 0.8);
+        // Top plate T(1,1): the fundamental "wood warmth" resonance
+        // ring_time ≈ 7/(π·210) ≈ 11ms
+        bank.add_mode(210.0, 7.0, 0.6);
+        // Back plate / bracing coupling: adds depth
+        // ring_time ≈ 4.5/(π·340) ≈ 4ms
+        bank.add_mode(340.0, 4.5, 0.35);
+        // Upper body mode: "knock" presence, articulation character
+        bank.add_mode(480.0, 3.0, 0.2);
         bank
     }
 
-    /// Dreadnought steel-string body: louder low end, slight brightness.
-    /// Gains are kept low — body adds subtle coloring on top of dry string signal.
+    /// Dreadnought steel-string body: deeper, louder, more bass thump.
     pub fn dreadnought(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
-        // Similar structure but slightly different for steel-string character
-        bank.add_mode(90.0, 2.0, 0.30);
-        bank.add_mode(200.0, 2.0, 0.25);
-        bank.add_mode(400.0, 1.5, 0.15);
+        // Deeper Helmholtz resonance (larger body)
+        bank.add_mode(85.0, 12.0, 1.0);
+        // Top plate — more prominent on dreadnought
+        bank.add_mode(190.0, 8.0, 0.7);
+        // Bracing coupling
+        bank.add_mode(320.0, 5.0, 0.4);
+        // Upper plate mode
+        bank.add_mode(500.0, 3.0, 0.2);
         // Extra brightness for steel strings
-        bank.add_mode(900.0, 2.0, 0.05);
+        bank.add_mode(900.0, 2.0, 0.08);
         bank
+    }
+}
+
+impl ModalBank {
+    /// Process a single sample directly (avoids slice overhead in per-sample loops).
+    #[inline]
+    pub fn process_one(&mut self, input: f32) -> f32 {
+        let mut out = 0.0;
+        for mode in &mut self.modes {
+            out += mode.filter.process(input) * mode.gain;
+        }
+        out
     }
 }
 
@@ -180,9 +198,9 @@ mod tests {
     #[test]
     fn test_modal_bank_mode_count() {
         let bank = ModalBank::classical_guitar(44100.0);
-        assert_eq!(bank.get_param("mode_count"), Some(3.0));
+        assert_eq!(bank.get_param("mode_count"), Some(4.0));
         let bank2 = ModalBank::dreadnought(44100.0);
-        assert_eq!(bank2.get_param("mode_count"), Some(4.0));
+        assert_eq!(bank2.get_param("mode_count"), Some(5.0));
     }
 
     #[test]
