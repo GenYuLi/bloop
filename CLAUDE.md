@@ -56,6 +56,18 @@ Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev lib
 
 See `examples/` for reference. Key syntax: `@tempo`, `@time`, track blocks with instrument names, note patterns like `C4:q`, chord symbols, `@param` for instrument parameters. Parser is in `src/dsl/parser.rs`.
 
+## Coding Conventions
+
+See `memory/rust-conventions.md` for full details. Key rules:
+
+- **Hot path (process/process_block)**: No heap allocation (`Vec`, `String`, `Box`, `format!`), no I/O, no locks. Use `process_one()` for per-sample node calls. `#[inline]` on small per-sample functions.
+- **Named constants**: Every magic number in DSP code gets a `SCREAMING_SNAKE` constant with a comment explaining the value.
+- **Imports**: 3 blocks — `std`, `crate`, external crates.
+- **File structure**: constants → struct → impl (constructors → pub &mut → pub & → private) → trait impl → tests.
+- **Error handling**: `Result` for public API, never panic in hot path, `debug_assert!` for invariants.
+- **New instruments**: Add to `InstrumentType` enum + `create_instrument()` factory + parser string mapping + `ParamDescriptor` for all params.
+- **New DspNode**: Implement trait + register in factory + add `pub mod` in mod.rs + provide `process_one()` if per-sample + write tests.
+
 ## Testing
 
-Tests are minimal — only `dsl/parser.rs`, `dsl/token.rs`, and `sequencer/note.rs` have unit tests. No integration test directory. Manual testing via CLI commands and the TUI is the primary approach.
+Tests are in `dsl/parser.rs`, `dsl/token.rs`, `sequencer/note.rs`, and `dsp/graph/nodes/`. Manual testing via CLI commands and TUI. Audio changes require WAV export + user listening test before proceeding.
