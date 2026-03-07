@@ -1,98 +1,106 @@
-# 視聽測試清單 — 2026-03-09 (Mon) 10:00
+# bloop-phys Phase B 聽測清單 — 2026-03-09 (Mon) 10:00
 
-## Phase 3.5 Stereo Pipeline 驗收
+## 目標
 
-### 1. Stereo 分離測試
+聽 Phase B 物理建模鋼琴的 6 個 WAV，判斷：
+1. 琴槌 ODE 有沒有產生力度相依的音色變化
+2. 弦共振的衰減自不自然
+3. 整體聽起來像不像鋼琴（vs 電子琴）
+
+## WAV 檔案位置
+
+```
+bloop-phys/test_output/
+├── phys_C4_pp.wav    # C4 pp (velocity 20) — 應該暗、柔
+├── phys_C4_mf.wav    # C4 mf (velocity 80) — 中等
+├── phys_C4_ff.wav    # C4 ff (velocity 120) — 應該亮、硬
+├── phys_A0_mf.wav    # A0 mf — 最低音，長衰減
+├── phys_A4_mf.wav    # A4 mf — 440Hz 標準音
+└── phys_C7_mf.wav    # C7 mf — 高音區，短衰減
+```
+
+## 怎麼聽
+
+### 1. 力度對比（最重要）
+```bash
+# 依序播放 pp → mf → ff
+play bloop-phys/test_output/phys_C4_pp.wav
+play bloop-phys/test_output/phys_C4_mf.wav
+play bloop-phys/test_output/phys_C4_ff.wav
+```
+- pp 應該比較暗、悶（高頻少）
+- ff 應該比較亮、尖（高頻多）
+- 如果三個聽起來一樣只是音量不同 → 琴槌模型沒生效，需要調
+
+### 2. 音域對比
+```bash
+play bloop-phys/test_output/phys_A0_mf.wav   # 低音
+play bloop-phys/test_output/phys_A4_mf.wav   # 中音
+play bloop-phys/test_output/phys_C7_mf.wav   # 高音
+```
+- A0：應該有低沉共鳴，衰減慢（好幾秒）
+- A4：標準音高，衰減適中
+- C7：高音清脆，衰減快（1-2 秒就消）
+- 注意有沒有金屬感或不自然的泛音
+
+### 3. 整體質感
+- 聽起來像鋼琴嗎？還是像電子琴/合成器？
+- 有沒有聽到「先大後小」的雙重衰減？（耦合弦效果）
+- 音高對不對？（A4 應該是 440Hz）
+
+## 判斷標準
+
+| 結果 | 下一步 |
+|------|--------|
+| 音色差異明顯、衰減自然 | → Phase C 響板 + 調參 |
+| 音色差異有但不夠 | → 調琴槌參數（K, p, m_H） |
+| 聽起來像噪音/金屬 | → 檢查弦模型 delay 長度 + loss filter |
+| 完全不像鋼琴 | → 重新檢視 DWGS 架構 |
+
+## 備註
+
+- 這是純弦振動 + 琴槌，**還沒有響板**（Phase C）
+- 沒有響板所以會比較乾、缺少木頭的溫暖感，這是預期中的
+- 重點是判斷「弦 + 琴槌」的基礎音色能不能用
+
+---
+
+## Phase 5a: StringCoupler 弦共振聽測
+
+**檔案：** `test_output/sympathetic_test.wav`
+
+**測試結構：**
+- 前 4 小節：sympathetic_mix=0.2（有弦共振）
+- 後 4 小節：sympathetic_mix=0.0（無弦共振）
+- 音符：A2, D3, E2 — 都對應吉他開弦頻率，應激發共振
+
+**怎麼聽：**
+1. A/B 對比前後 4 小節，注意音符衰減時有沒有「餘韻」
+2. 弦共振 ON 時，音符結束後應該還有微弱的開弦共鳴
+3. 不應該有明顯的噪音或 feedback 堆疊
+
+**判斷標準：**
+| 結果 | 下一步 |
+|------|--------|
+| 聽得出差異，共鳴自然 | 提交，進入 Phase 6 |
+| 差異太小 | 調高 coupling (0.003 -> 0.005+) 或 mix |
+| 有噪音/feedback | 降低 RESONATOR_FEEDBACK 或 coupling |
+
+---
+
+## 之前的測試（Bloop 主線）
+
+以下是之前 Stereo / SynthPad 的測試，留著備查。
+
+### Stereo Pipeline
 ```bash
 ./target/release/bloop export test_output/stereo_test.bloop -o test_output/stereo_test.wav
-```
-- 戴耳機聽
-- 吉他應該在左邊、鋼琴在右邊、鼓在中間
-- 確認 L/R 分離清晰
-
-### 2. 極端 Pan 測試
-```bash
 ./target/release/bloop export test_output/pan_left_only.bloop -o test_output/pan_left_only.wav
-```
-- 應該只有左耳有聲音，右耳完全靜音
-
-### 3. Demo 整體聽感
-```bash
 ./target/release/bloop demo
 ```
-- 跟之前 mono 版比較，stereo 有沒有讓空間感變好
-- 注意有沒有奇怪的相位問題或失真
 
-### 4. 各樂器快速檢查（確認 stereo 沒搞壞音色）
-```bash
-./target/release/bloop play piano C4
-./target/release/bloop play guitar C4
-./target/release/bloop play eguitar C4
-./target/release/bloop play synth C4
-./target/release/bloop play drums
-```
-- 這些還是 mono 輸出（instrument test 模式）
-- 確認音色跟之前一樣，沒有 regression
-
-### 5.（選做）自己寫一個多 track + @pan 的 .bloop
-```bloop
-@tempo 100
-track left guitar {
-    @pan -0.7
-    @volume 0.6
-    C4:q E4:q G4:q C5:h
-}
-track right piano {
-    @pan 0.7
-    @volume 0.6
-    E4:q G4:q B4:q E5:h
-}
-track center pad {
-    @pan 0.0
-    @volume 0.4
-    Cmaj:w Gmaj:w
-}
-```
-
----
-
-### 6. SynthPad 新樂器測試（Phase 4）
+### SynthPad
 ```bash
 ./target/release/bloop export test_output/pad_test.bloop -o test_output/pad_test.wav
-# 用耳機聽 pad_test.wav
-```
-- 確認 filter sweep 效果（聲音從暗到亮慢慢展開）
-- 確認 unison 的厚度（跟之前 SynthLead::pad() 比較）
-- 確認 stereo width（戴耳機應該有寬度感）
-- 確認 sub-oscillator 低頻（有沒有底部厚度）
-
-```bash
 ./target/release/bloop play pad C4
-# 單音測試（mono 模式，instrument test）
 ```
-
-### 7. SynthPad @param 調參測試
-```bloop
-@tempo 80
-track bright pad {
-    @param filter_cutoff 2000
-    @param filter_env_amount 5000
-    @param filt_a 0.3
-    @param stereo_width 1.0
-    @param unison_voices 7
-    Cmaj:w Gmaj:w
-}
-track dark pad {
-    @param filter_cutoff 300
-    @param filter_env_amount 500
-    @param sub_level 0.5
-    @param stereo_width 0.3
-    Am:w Fmaj:w
-}
-```
-
----
-
-## 通過後
-- 微調 SynthPad 參數（如果需要）
-- 繼續 Phase 5+

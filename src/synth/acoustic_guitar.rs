@@ -3,6 +3,7 @@ use crate::dsp::filter::OnePole;
 use crate::dsp::graph::node::DspNode;
 use crate::dsp::graph::nodes::modal::ModalBank;
 use crate::dsp::graph::nodes::processors::DispersionAllpass;
+use crate::dsp::graph::nodes::string_coupler::StringCoupler;
 use crate::dsp::noise::NoiseGen;
 use crate::synth::instrument::{midi_to_freq, Instrument, ParamDescriptor};
 
@@ -155,6 +156,7 @@ impl AcousticString {
 pub struct AcousticGuitar {
     strings: [AcousticString; MAX_VOICES],
     body: ModalBank,
+    string_coupler: StringCoupler,
     sample_rate: f32,
     strum_queue: Vec<(u8, f32, u32)>,
     strum_counter: u32,
@@ -172,6 +174,7 @@ pub struct AcousticGuitar {
     pub dispersion_stages: f32,
     pub dispersion_coeff: f32,
     pub body_type: f32, // 0 = classical, 1 = dreadnought
+    pub sympathetic_mix: f32,
 
     vibrato_phase: f32,
 
@@ -186,6 +189,7 @@ impl AcousticGuitar {
         Self {
             strings: std::array::from_fn(|_| AcousticString::new(sample_rate)),
             body: ModalBank::classical_guitar(sample_rate),
+            string_coupler: StringCoupler::new(sample_rate),
             sample_rate,
             strum_queue: Vec::new(),
             strum_counter: 0,
@@ -201,6 +205,7 @@ impl AcousticGuitar {
             dispersion_stages: 0.0,
             dispersion_coeff: 0.5,
             body_type: 0.0,
+            sympathetic_mix: 0.15,
             vibrato_phase: 0.0,
             body_excitation: 0.0,
             body_noise: NoiseGen::new(42),
@@ -216,6 +221,7 @@ impl AcousticGuitar {
         g.dispersion_stages = 0.0;
         g.brightness = 0.35;
         g.body_type = 0.0;
+        g.sympathetic_mix = 0.12; // nylon strings resonate less
         g
     }
 
@@ -229,6 +235,7 @@ impl AcousticGuitar {
         g.dispersion_coeff = 0.3;
         g.brightness = 0.6;
         g.body_type = 1.0;
+        g.sympathetic_mix = 0.2; // steel strings resonate more
         g
     }
 
@@ -313,11 +320,23 @@ impl Instrument for AcousticGuitar {
         }
         let total_pitch = self.pitch_bend + vibrato_semitones;
 
-        // Mix all strings
+        // Process all strings individually
         let mut string_mix = 0.0;
         for string in &mut self.strings {
             string_mix += string.process(total_pitch);
         }
+
+        // Sympathetic resonance: inactive open strings resonate when
+        // excited by active strings through the bridge
+        if self.sympathetic_mix > 0.001 {
+            // Sync active mask from string states
+            for i in 0..MAX_VOICES {
+                self.string_coupler.set_active(i, self.strings[i].active);
+            }
+            let sympathetic = self.string_coupler.process_one(string_mix);
+            string_mix += sympathetic;
+        }
+
         let dry = string_mix * self.output_gain;
 
         // Apply body resonance via ModalBank — purely additive.
@@ -352,6 +371,7 @@ impl Instrument for AcousticGuitar {
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
         self.body.set_sample_rate(rate);
+        self.string_coupler.update_sample_rate(rate);
     }
 
     fn params(&self) -> Vec<ParamDescriptor> {
@@ -406,6 +426,11 @@ impl Instrument for AcousticGuitar {
                 min: 0.0, max: 16.0, default: 0.0, value: self.dispersion_stages,
                 unit: "", step: 1.0,
             },
+            ParamDescriptor {
+                id: "sympathetic_mix", name: "Sympathetic Mix",
+                min: 0.0, max: 1.0, default: 0.15, value: self.sympathetic_mix,
+                unit: "", step: 0.01,
+            },
         ]
     }
 
@@ -422,6 +447,10 @@ impl Instrument for AcousticGuitar {
             "pick_width" => self.pick_width = value.clamp(0.5, 25.0),
             "dispersion_stages" => self.dispersion_stages = value.clamp(0.0, 16.0),
             "dispersion_coeff" => self.dispersion_coeff = value.clamp(-0.99, 0.99),
+            "sympathetic_mix" => {
+                self.sympathetic_mix = value.clamp(0.0, 1.0);
+                self.string_coupler.set_param("mix", self.sympathetic_mix);
+            }
             "body_type" => {
                 self.body_type = value;
                 if value < 0.5 {
@@ -448,6 +477,7 @@ impl Instrument for AcousticGuitar {
             "pick_width" => Some(self.pick_width),
             "dispersion_stages" => Some(self.dispersion_stages),
             "dispersion_coeff" => Some(self.dispersion_coeff),
+            "sympathetic_mix" => Some(self.sympathetic_mix),
             "body_type" => Some(self.body_type),
             _ => None,
         }

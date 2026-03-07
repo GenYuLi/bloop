@@ -4,6 +4,7 @@ use crate::dsp::graph::feedback::FeedbackDelay;
 use crate::dsp::graph::node::DspNode;
 use crate::dsp::graph::nodes::control::{InputNode, LfoNode};
 use crate::dsp::graph::nodes::modal::ModalBank;
+use crate::dsp::graph::nodes::string_coupler::StringCoupler;
 use crate::dsp::graph::nodes::processors::{
     AllpassNode, BiquadNode, ChorusNode, DelayLineNode, DispersionAllpass, DistortionNode,
     FrictionModelNode, KsAverageNode, OnePoleNode, ReverbNode,
@@ -100,6 +101,14 @@ pub fn create_node(
             Box::new(DispersionAllpass::new(stages, coeff))
         }
         "modal_bank" => Box::new(ModalBank::new(sample_rate)),
+        "string_coupler" => {
+            let coupling = params.get("coupling").copied().unwrap_or(0.003);
+            let mix = params.get("mix").copied().unwrap_or(0.15);
+            let mut sc = StringCoupler::new(sample_rate);
+            sc.set_param("coupling", coupling);
+            sc.set_param("mix", mix);
+            Box::new(sc)
+        }
 
         // Control nodes
         "lfo" => {
@@ -170,6 +179,7 @@ pub fn known_node_types() -> &'static [&'static str] {
         "feedback_delay",
         "dispersion_allpass",
         "modal_bank",
+        "string_coupler",
     ]
 }
 

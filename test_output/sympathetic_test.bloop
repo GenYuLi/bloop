@@ -1,0 +1,26 @@
+@tempo 80
+@time 4/4
+
+# Test 1: Sympathetic resonance ON (default 0.15)
+# Play A2 — should excite open A string resonance
+# Then play D3 — shares harmonics with open D string
+track test_sympathetic guitar {
+  @volume 0.8
+  @param sympathetic_mix 0.2
+  A2:h _:h |
+  D3:h _:h |
+  E2:h _:h |
+  A2:q D3:q E2:q _:q |
+}
+
+# Test 2: Sympathetic resonance OFF for comparison
+track test_no_sympathetic guitar {
+  @volume 0.8
+  @param sympathetic_mix 0.0
+  _:w | _:w |
+  _:w | _:w |
+  A2:h _:h |
+  D3:h _:h |
+  E2:h _:h |
+  A2:q D3:q E2:q _:q |
+}
