@@ -36,37 +36,67 @@ impl ModalBank {
         });
     }
 
-    /// Classical guitar body: warm, round, resonant.
-    /// High-Q modes ring long enough (~25-50ms) to create audible wooden box character.
+    /// Classical guitar body based on Wright 1996 / Hill 2004 measured data.
+    /// Higher Q values than previous version — validated in prototype 04.
     pub fn classical_guitar(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
-        // Helmholtz air resonance: the "thump" you feel when tapping the soundhole
-        // ring_time ≈ Q/(π·f) = 10/(π·97) ≈ 33ms
-        bank.add_mode(97.0, 10.0, 0.8);
-        // Top plate T(1,1): the fundamental "wood warmth" resonance
-        // ring_time ≈ 7/(π·210) ≈ 11ms
-        bank.add_mode(210.0, 7.0, 0.6);
-        // Back plate / bracing coupling: adds depth
-        // ring_time ≈ 4.5/(π·340) ≈ 4ms
-        bank.add_mode(340.0, 4.5, 0.35);
-        // Upper body mode: "knock" presence, articulation character
-        bank.add_mode(480.0, 3.0, 0.2);
+        // Helmholtz air resonance (A0): deep body thump
+        bank.add_mode(95.0, 12.0, 1.0);
+        // Top plate T(1,1)₁: primary "wood warmth" resonance
+        bank.add_mode(195.0, 25.0, 0.8);
+        // Top plate T(1,1)₂: coupled air-plate mode
+        bank.add_mode(230.0, 20.0, 0.5);
+        // T(2,1): cross-grain bending
+        bank.add_mode(350.0, 18.0, 0.4);
+        // T(1,2): lengthwise second mode
+        bank.add_mode(440.0, 12.0, 0.3);
+        // T(3,1): higher cross-grain mode
+        bank.add_mode(550.0, 15.0, 0.2);
+        // T(2,2): upper body brightness
+        bank.add_mode(700.0, 10.0, 0.15);
         bank
     }
 
-    /// Dreadnought steel-string body: deeper, louder, more bass thump.
+    /// Piano soundboard: 12-mode model based on Bensa 2003 / Giordano 1998.
+    ///
+    /// A piano soundboard has many more resonant modes than a guitar body,
+    /// spread across a wider frequency range. Lower modes (T(1,1) etc.) give
+    /// warmth; upper modes add "ring" and brilliance.
+    pub fn piano_soundboard(sample_rate: f32) -> Self {
+        let mut bank = Self::new(sample_rate);
+        bank.add_mode(80.0, 3.0, 0.5);      // T(1,1) fundamental plate mode (low Q to avoid beating with bass notes)
+        bank.add_mode(155.0, 7.0, 0.8);     // T(2,1)
+        bank.add_mode(210.0, 6.0, 0.7);     // T(1,2)
+        bank.add_mode(295.0, 5.5, 0.5);     // T(2,2)
+        bank.add_mode(390.0, 5.0, 0.4);     // T(3,1)
+        bank.add_mode(500.0, 4.5, 0.3);     // T(1,3)
+        bank.add_mode(650.0, 4.0, 0.25);    // T(3,2)
+        bank.add_mode(850.0, 3.5, 0.18);    // T(2,3)
+        bank.add_mode(1100.0, 3.0, 0.12);   // T(4,1)
+        bank.add_mode(1400.0, 2.5, 0.08);   // T(3,3)
+        bank.add_mode(1800.0, 2.0, 0.05);   // T(4,2)
+        bank.add_mode(2400.0, 1.8, 0.03);   // High-frequency overtone
+        bank
+    }
+
+    /// Dreadnought steel-string body based on literature measurements.
+    /// Larger body → deeper Helmholtz, stronger low-mid resonance.
     pub fn dreadnought(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
         // Deeper Helmholtz resonance (larger body)
-        bank.add_mode(85.0, 12.0, 1.0);
-        // Top plate — more prominent on dreadnought
-        bank.add_mode(190.0, 8.0, 0.7);
-        // Bracing coupling
-        bank.add_mode(320.0, 5.0, 0.4);
-        // Upper plate mode
-        bank.add_mode(500.0, 3.0, 0.2);
-        // Extra brightness for steel strings
-        bank.add_mode(900.0, 2.0, 0.08);
+        bank.add_mode(100.0, 10.0, 1.0);
+        // Top plate T(1,1)₁
+        bank.add_mode(180.0, 22.0, 0.9);
+        // T(1,1)₂ coupled mode
+        bank.add_mode(210.0, 18.0, 0.6);
+        // T(2,1): cross-grain
+        bank.add_mode(320.0, 15.0, 0.5);
+        // T(1,2)
+        bank.add_mode(420.0, 12.0, 0.35);
+        // T(3,1)
+        bank.add_mode(520.0, 12.0, 0.25);
+        // T(2,2): upper brightness
+        bank.add_mode(660.0, 10.0, 0.15);
         bank
     }
 }
@@ -198,9 +228,9 @@ mod tests {
     #[test]
     fn test_modal_bank_mode_count() {
         let bank = ModalBank::classical_guitar(44100.0);
-        assert_eq!(bank.get_param("mode_count"), Some(4.0));
+        assert_eq!(bank.get_param("mode_count"), Some(7.0));
         let bank2 = ModalBank::dreadnought(44100.0);
-        assert_eq!(bank2.get_param("mode_count"), Some(5.0));
+        assert_eq!(bank2.get_param("mode_count"), Some(7.0));
     }
 
     #[test]

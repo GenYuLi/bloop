@@ -3,9 +3,10 @@ use std::collections::HashMap;
 use crate::dsp::graph::feedback::FeedbackDelay;
 use crate::dsp::graph::node::DspNode;
 use crate::dsp::graph::nodes::control::{InputNode, LfoNode};
+use crate::dsp::graph::nodes::modal::ModalBank;
 use crate::dsp::graph::nodes::processors::{
-    AllpassNode, BiquadNode, ChorusNode, DelayLineNode, DistortionNode, FrictionModelNode,
-    KsAverageNode, OnePoleNode, ReverbNode,
+    AllpassNode, BiquadNode, ChorusNode, DelayLineNode, DispersionAllpass, DistortionNode,
+    FrictionModelNode, KsAverageNode, OnePoleNode, ReverbNode,
 };
 use crate::dsp::graph::nodes::sources::{
     AdsrNode, ExpDecayNode, OscillatorNode, PinkNoiseNode, WhiteNoiseNode,
@@ -93,6 +94,12 @@ pub fn create_node(
             let a = params.get("friction_a").copied().unwrap_or(50.0);
             Box::new(FrictionModelNode::new(a))
         }
+        "dispersion_allpass" => {
+            let stages = params.get("stages").copied().unwrap_or(4.0) as usize;
+            let coeff = params.get("coeff").copied().unwrap_or(-0.3);
+            Box::new(DispersionAllpass::new(stages, coeff))
+        }
+        "modal_bank" => Box::new(ModalBank::new(sample_rate)),
 
         // Control nodes
         "lfo" => {
@@ -161,6 +168,8 @@ pub fn known_node_types() -> &'static [&'static str] {
         "multiply",
         "mixer",
         "feedback_delay",
+        "dispersion_allpass",
+        "modal_bank",
     ]
 }
 

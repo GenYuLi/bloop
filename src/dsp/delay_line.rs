@@ -58,6 +58,14 @@ impl DelayLine {
         self.buffer[idx]
     }
 
+    /// Add a value to an existing sample at the given tap position.
+    /// Used for force injection (e.g. hammer striking a string).
+    #[inline]
+    pub fn add_at(&mut self, offset: usize, value: f32) {
+        let idx = (self.write_pos + offset) % self.length;
+        self.buffer[idx] += value;
+    }
+
     /// Read at a fractional tap position with linear interpolation.
     #[inline]
     pub fn read_at_fractional(&self, offset: f32) -> f32 {
@@ -94,6 +102,21 @@ impl DelayLine {
 
     pub fn length(&self) -> usize {
         self.length
+    }
+
+    /// Read at an absolute buffer index (not relative to write_pos).
+    /// Used for force injection where the contact point is spatially fixed.
+    #[inline]
+    pub fn read_absolute(&self, index: usize) -> f32 {
+        self.buffer[index % self.length]
+    }
+
+    /// Add a value at an absolute buffer index (not relative to write_pos).
+    /// Used for force injection at a fixed contact point on the string.
+    #[inline]
+    pub fn add_absolute(&mut self, index: usize, value: f32) {
+        let idx = index % self.length;
+        self.buffer[idx] += value;
     }
 
     pub fn clear(&mut self) {
