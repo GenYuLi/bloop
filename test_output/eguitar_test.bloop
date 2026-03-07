@@ -1,0 +1,34 @@
+@tempo 100
+@time 4/4
+
+# Test all 4 amp presets on the same riff — one after another
+# Clean (amp_preset=0)
+track clean eguitar {
+  @volume 0.8
+  @param amp_preset 0
+  E3:e G3:e A3:e B3:e | E4:q _:q _:h |
+}
+
+# Crunch (amp_preset=1, default)
+track crunch eguitar {
+  @volume 0.7
+  @param amp_preset 1
+  _:w | _:w |
+  E3:e G3:e A3:e B3:e | E4:q _:q _:h |
+}
+
+# Overdrive (amp_preset=2)
+track overdrive eguitar {
+  @volume 0.6
+  @param amp_preset 2
+  _:w | _:w | _:w | _:w |
+  E3:e G3:e A3:e B3:e | E4:q _:q _:h |
+}
+
+# High Gain (amp_preset=3)
+track highgain eguitar {
+  @volume 0.5
+  @param amp_preset 3
+  _:w | _:w | _:w | _:w | _:w | _:w |
+  E3:e G3:e A3:e B3:e | E4:q _:q _:h |
+}

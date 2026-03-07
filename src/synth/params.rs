@@ -86,9 +86,29 @@ pub fn default_params(inst_type: &InstrumentType) -> Vec<ParamDescriptor> {
             }
             params.extend(vec![
                 ParamDescriptor {
-                    id: "dist_drive", name: "Distortion Drive",
-                    min: 1.0, max: 30.0, default: 6.0, value: 6.0,
+                    id: "amp_preset", name: "Amp Preset",
+                    min: 0.0, max: 3.0, default: 1.0, value: 1.0,
+                    unit: "", step: 1.0,
+                },
+                ParamDescriptor {
+                    id: "drive", name: "Drive",
+                    min: 1.0, max: 20.0, default: 5.0, value: 5.0,
                     unit: "", step: 0.5,
+                },
+                ParamDescriptor {
+                    id: "bass", name: "Bass",
+                    min: 0.0, max: 1.0, default: 0.5, value: 0.5,
+                    unit: "", step: 0.01,
+                },
+                ParamDescriptor {
+                    id: "mid", name: "Mid",
+                    min: 0.0, max: 1.0, default: 0.5, value: 0.5,
+                    unit: "", step: 0.01,
+                },
+                ParamDescriptor {
+                    id: "treble", name: "Treble",
+                    min: 0.0, max: 1.0, default: 0.5, value: 0.5,
+                    unit: "", step: 0.01,
                 },
                 ParamDescriptor {
                     id: "delay_time", name: "Delay Time",

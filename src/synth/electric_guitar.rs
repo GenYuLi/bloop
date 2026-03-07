@@ -1,4 +1,6 @@
-use crate::dsp::effects::{Delay, Distortion, EffectChain, Reverb, ToneStack};
+use crate::dsp::effects::{
+    AmpPreset, CabinetModel, Delay, EffectChain, MultiStageDistortion, Reverb, ToneStack,
+};
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::synth::acoustic_guitar::AcousticGuitar;
 use crate::synth::instrument::{Instrument, ParamDescriptor};
@@ -83,48 +85,72 @@ impl PickupModel {
 
 /// Electric guitar built on the AcousticGuitar physical model.
 ///
+/// Signal chain: String → Pickup → Preamp (multi-stage) → ToneStack → Cabinet → Effects
+///
 /// Key differences from acoustic:
 /// - Solid body (body_mix = 0) — no acoustic body resonance
 /// - Physics-based pickup: velocity sensing tilt + RLC resonance
-/// - Cabinet simulation: LP roll-off above 5 kHz (speakers don't go higher)
-/// - Default effects: distortion → delay → reverb
+/// - Multi-stage tube preamp distortion (1-3 cascaded stages)
+/// - Parametric cabinet model (4 biquads approximate real speaker response)
+/// - Default effects: delay → reverb
 pub struct ElectricGuitar {
     guitar: AcousticGuitar,
     pickup: PickupModel,
-    cabinet: BiquadFilter,
+    preamp: MultiStageDistortion,
+    tone_stack: ToneStack,
+    cabinet: CabinetModel,
     effect_chain: EffectChain,
+    amp_preset: AmpPreset,
     sample_rate: f32,
 }
 
 impl ElectricGuitar {
     pub fn new(sample_rate: f32) -> Self {
-        Self::with_pickup(PickupType::SingleCoil, sample_rate)
+        Self::with_amp(PickupType::SingleCoil, AmpPreset::Crunch, sample_rate)
     }
 
-    pub fn with_pickup(pickup_type: PickupType, sample_rate: f32) -> Self {
+    /// Create with specific pickup and amp preset.
+    pub fn with_amp(pickup_type: PickupType, preset: AmpPreset, sample_rate: f32) -> Self {
         let mut guitar = AcousticGuitar::new(sample_rate);
-        // Solid body: bypass acoustic body resonance entirely
         guitar.body_mix = 0.0;
 
         let pickup = PickupModel::new(pickup_type, sample_rate);
+        let (preamp, tone_stack, cabinet) = preset.build(sample_rate);
 
-        // Cabinet simulation: LP at 5 kHz removes fizzy highs
-        let cabinet = BiquadFilter::new(FilterType::LowPass, 5000.0, 0.707, sample_rate);
-
-        // Electric guitar effects: distortion → tone stack → delay → reverb
         let mut effect_chain = EffectChain::new();
-        effect_chain.distortion = Some(Distortion::new(6.0, 0.7, 0.9));
-        effect_chain.tone_stack = Some(ToneStack::fender(sample_rate));
         effect_chain.delay = Some(Delay::new(0.35, 0.25, 0.15, sample_rate));
         effect_chain.reverb = Some(Reverb::new(1.2, 0.15, sample_rate));
 
         Self {
             guitar,
             pickup,
+            preamp,
+            tone_stack,
             cabinet,
             effect_chain,
+            amp_preset: preset,
             sample_rate,
         }
+    }
+
+    /// Clean preset: single-coil + 1-stage + Fender cab
+    pub fn clean(sample_rate: f32) -> Self {
+        Self::with_amp(PickupType::SingleCoil, AmpPreset::Clean, sample_rate)
+    }
+
+    /// Crunch preset: humbucker + 2-stage + Marshall cab
+    pub fn crunch(sample_rate: f32) -> Self {
+        Self::with_amp(PickupType::Humbucker, AmpPreset::Crunch, sample_rate)
+    }
+
+    /// Overdrive preset: humbucker + 2-stage high gain + Marshall cab
+    pub fn overdrive(sample_rate: f32) -> Self {
+        Self::with_amp(PickupType::Humbucker, AmpPreset::Overdrive, sample_rate)
+    }
+
+    /// High-gain preset: humbucker + 3-stage + Marshall cab
+    pub fn high_gain(sample_rate: f32) -> Self {
+        Self::with_amp(PickupType::Humbucker, AmpPreset::HighGain, sample_rate)
     }
 }
 
@@ -141,13 +167,19 @@ impl Instrument for ElectricGuitar {
         // Dry string output (no acoustic body)
         let raw = self.guitar.process();
 
-        // Pickup coloring — resonant mid-boost
+        // Pickup coloring — velocity sensing tilt + RLC resonance
         let pickup_out = self.pickup.process(raw);
 
-        // Cabinet — roll off fizzy highs
-        let cab_out = self.cabinet.process(pickup_out);
+        // Preamp — multi-stage tube distortion
+        let preamp_out = self.preamp.process(pickup_out);
 
-        // Effect chain: distortion → delay → reverb
+        // Tone stack — bass/mid/treble EQ
+        let eq_out = self.tone_stack.process(preamp_out);
+
+        // Cabinet — parametric speaker simulation
+        let cab_out = self.cabinet.process(eq_out);
+
+        // Post-effects: delay → reverb
         let output = self.effect_chain.process(cab_out);
 
         output.clamp(-1.0, 1.0)
@@ -161,19 +193,49 @@ impl Instrument for ElectricGuitar {
         self.sample_rate = rate;
         self.guitar.set_sample_rate(rate);
         self.pickup.set_sample_rate(rate);
-        self.cabinet.set_params(5000.0, 0.707, rate);
+        // Rebuild preamp/tone_stack/cabinet for new sample rate
+        let (preamp, tone_stack, cabinet) = self.amp_preset.build(rate);
+        self.preamp = preamp;
+        self.tone_stack = tone_stack;
+        self.cabinet = cabinet;
     }
 
     fn params(&self) -> Vec<ParamDescriptor> {
         let mut params = self.guitar.params();
-        // Add electric-specific params
-        if let Some(ref dist) = self.effect_chain.distortion {
-            params.push(ParamDescriptor {
-                id: "dist_drive", name: "Distortion Drive",
-                min: 1.0, max: 30.0, default: 6.0, value: dist.drive,
-                unit: "", step: 0.5,
-            });
-        }
+        // Amp model params
+        params.push(ParamDescriptor {
+            id: "amp_preset", name: "Amp Preset",
+            min: 0.0, max: 3.0, default: 1.0,
+            value: match self.amp_preset {
+                AmpPreset::Clean => 0.0,
+                AmpPreset::Crunch => 1.0,
+                AmpPreset::Overdrive => 2.0,
+                AmpPreset::HighGain => 3.0,
+            },
+            unit: "", step: 1.0,
+        });
+        params.push(ParamDescriptor {
+            id: "drive", name: "Drive",
+            min: 1.0, max: 20.0, default: 5.0,
+            value: self.preamp.stage_gains[0] / 0.6, // approximate total drive
+            unit: "", step: 0.5,
+        });
+        params.push(ParamDescriptor {
+            id: "bass", name: "Bass",
+            min: 0.0, max: 1.0, default: 0.5, value: self.tone_stack.bass,
+            unit: "", step: 0.01,
+        });
+        params.push(ParamDescriptor {
+            id: "mid", name: "Mid",
+            min: 0.0, max: 1.0, default: 0.5, value: self.tone_stack.mid,
+            unit: "", step: 0.01,
+        });
+        params.push(ParamDescriptor {
+            id: "treble", name: "Treble",
+            min: 0.0, max: 1.0, default: 0.5, value: self.tone_stack.treble,
+            unit: "", step: 0.01,
+        });
+        // Post-effects
         if let Some(ref delay) = self.effect_chain.delay {
             params.push(ParamDescriptor {
                 id: "delay_time", name: "Delay Time",
@@ -203,10 +265,59 @@ impl Instrument for ElectricGuitar {
 
     fn set_param(&mut self, id: &str, value: f32) -> Result<(), String> {
         match id {
-            "dist_drive" => {
-                if let Some(ref mut dist) = self.effect_chain.distortion {
-                    dist.drive = value.clamp(1.0, 30.0);
+            "amp_preset" => {
+                let preset = match value.round() as i32 {
+                    0 => AmpPreset::Clean,
+                    1 => AmpPreset::Crunch,
+                    2 => AmpPreset::Overdrive,
+                    _ => AmpPreset::HighGain,
+                };
+                let (preamp, tone_stack, cabinet) = preset.build(self.sample_rate);
+                self.preamp = preamp;
+                self.tone_stack = tone_stack;
+                self.cabinet = cabinet;
+                self.amp_preset = preset;
+            }
+            "drive" => {
+                let drive = value.clamp(1.0, 20.0);
+                // Redistribute gain across existing stages
+                let n = self.preamp.num_stages;
+                match n {
+                    1 => self.preamp.stage_gains[0] = drive,
+                    2 => {
+                        self.preamp.stage_gains[0] = drive * 0.6;
+                        self.preamp.stage_gains[1] = drive * 0.5;
+                    }
+                    _ => {
+                        self.preamp.stage_gains[0] = drive * 0.5;
+                        self.preamp.stage_gains[1] = drive * 0.4;
+                        self.preamp.stage_gains[2] = drive * 0.35;
+                    }
                 }
+            }
+            "bass" => {
+                self.tone_stack = ToneStack::new(
+                    value.clamp(0.0, 1.0),
+                    self.tone_stack.mid,
+                    self.tone_stack.treble,
+                    self.sample_rate,
+                );
+            }
+            "mid" => {
+                self.tone_stack = ToneStack::new(
+                    self.tone_stack.bass,
+                    value.clamp(0.0, 1.0),
+                    self.tone_stack.treble,
+                    self.sample_rate,
+                );
+            }
+            "treble" => {
+                self.tone_stack = ToneStack::new(
+                    self.tone_stack.bass,
+                    self.tone_stack.mid,
+                    value.clamp(0.0, 1.0),
+                    self.sample_rate,
+                );
             }
             "delay_time" => {
                 if let Some(ref mut delay) = self.effect_chain.delay {
@@ -235,7 +346,16 @@ impl Instrument for ElectricGuitar {
 
     fn get_param(&self, id: &str) -> Option<f32> {
         match id {
-            "dist_drive" => self.effect_chain.distortion.as_ref().map(|d| d.drive),
+            "amp_preset" => Some(match self.amp_preset {
+                AmpPreset::Clean => 0.0,
+                AmpPreset::Crunch => 1.0,
+                AmpPreset::Overdrive => 2.0,
+                AmpPreset::HighGain => 3.0,
+            }),
+            "drive" => Some(self.preamp.stage_gains[0] / 0.6),
+            "bass" => Some(self.tone_stack.bass),
+            "mid" => Some(self.tone_stack.mid),
+            "treble" => Some(self.tone_stack.treble),
             "delay_time" => self.effect_chain.delay.as_ref().map(|d| d.time),
             "delay_feedback" => self.effect_chain.delay.as_ref().map(|d| d.feedback),
             "reverb_decay" => self.effect_chain.reverb.as_ref().map(|r| r.decay),

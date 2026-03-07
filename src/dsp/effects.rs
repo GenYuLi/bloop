@@ -383,6 +383,232 @@ impl ToneStack {
     }
 }
 
+// ---------------------------------------------------------------------------
+// CabinetModel — parametric guitar speaker cabinet simulation
+// ---------------------------------------------------------------------------
+
+/// Parametric guitar cabinet model using cascaded biquad filters.
+///
+/// Real speaker cabinets have a complex frequency response:
+/// - HP roll-off below ~80Hz (sealed enclosure)
+/// - Resonance peak at 100-150Hz (enclosure + speaker)
+/// - Presence peak at 2-4kHz (cone breakup)
+/// - Sharp LP above 5-6kHz (speaker mass + cone modes)
+///
+/// Four biquad filters approximate this response far more accurately than
+/// a single LP, while remaining ~25x cheaper than 512-sample convolution.
+///
+/// Ref: Jensen, Hélie 2011 "Improved virtual analog models of guitar amplifiers"
+#[derive(Debug, Clone)]
+pub struct CabinetModel {
+    /// HP baffle roll-off (enclosure size → low-frequency cutoff)
+    baffle_hp: super::filter::BiquadFilter,
+    /// Low resonance peak (enclosure + speaker cone fundamental)
+    resonance: super::filter::BiquadFilter,
+    /// Presence peak (cone breakup / horn effect)
+    presence: super::filter::BiquadFilter,
+    /// Speaker LP roll-off (speaker mass limits HF extension)
+    speaker_lp: super::filter::BiquadFilter,
+}
+
+/// Cabinet type presets with physically-motivated parameters.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CabinetType {
+    /// Marshall 4x12 closed-back: tight low end, scooped mids, present highs
+    Marshall4x12,
+    /// Fender 1x12 open-back: warm, round, less low-end tightness
+    Fender1x12,
+    /// Vox 2x12 open-back: chimey, mid-forward
+    Vox2x12,
+    /// Direct / bypass (flat response)
+    Direct,
+}
+
+impl CabinetModel {
+    pub fn new(cab_type: CabinetType, sample_rate: f32) -> Self {
+        use super::filter::BiquadFilter;
+        use super::filter::FilterType;
+
+        let (hp_freq, res_freq, res_q, res_db, pres_freq, pres_q, pres_db, lp_freq) =
+            match cab_type {
+                CabinetType::Marshall4x12 => (
+                    75.0, 120.0, 1.2, 3.0, // tight HP, subtle low resonance
+                    2800.0, 2.5, 4.0,       // cone breakup presence peak
+                    5200.0,                  // G12T-75 style roll-off
+                ),
+                CabinetType::Fender1x12 => (
+                    65.0, 100.0, 0.9, 5.0,  // lower HP, more resonance (open back)
+                    3200.0, 1.8, 2.5,       // smoother presence
+                    4800.0,                  // Jensen C12N style, darker
+                ),
+                CabinetType::Vox2x12 => (
+                    70.0, 110.0, 1.0, 4.0,  // mid-ground
+                    3500.0, 2.2, 5.0,       // chimey presence (Celestion Blue)
+                    5500.0,                  // brighter top end
+                ),
+                CabinetType::Direct => (
+                    20.0, 80.0, 0.5, 0.0,   // minimal filtering
+                    4000.0, 0.5, 0.0,       // flat
+                    18000.0,                 // wide open
+                ),
+            };
+
+        Self {
+            baffle_hp: BiquadFilter::new(FilterType::HighPass, hp_freq, 0.707, sample_rate),
+            resonance: BiquadFilter::new_peaking(res_freq, res_q, res_db, sample_rate),
+            presence: BiquadFilter::new_peaking(pres_freq, pres_q, pres_db, sample_rate),
+            speaker_lp: BiquadFilter::new(FilterType::LowPass, lp_freq, 0.707, sample_rate),
+        }
+    }
+
+    #[inline]
+    pub fn process(&mut self, input: f32) -> f32 {
+        let x = self.baffle_hp.process(input);
+        let x = self.resonance.process(x);
+        let x = self.presence.process(x);
+        self.speaker_lp.process(x)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MultiStageDistortion — cascaded tube preamp stages
+// ---------------------------------------------------------------------------
+
+/// Multi-stage tube preamp distortion.
+///
+/// Real guitar amps cascade 1-3 preamp stages, each with:
+/// - Tube waveshaping (asymmetric clipping)
+/// - Interstage coupling capacitor (highpass, removes DC offset buildup)
+/// - Stage-specific gain
+///
+/// More stages = more harmonic content + compression.
+/// Clean amps use 1 stage at low gain; high-gain uses 3 stages.
+#[derive(Debug, Clone)]
+pub struct MultiStageDistortion {
+    pub num_stages: usize,
+    pub stage_gains: [f32; 3],
+    pub asymmetry: f32,
+    /// Interstage coupling HP filters (remove DC offset between stages)
+    coupling_filters: [super::filter::BiquadFilter; 2],
+    /// Post-distortion tone filter
+    tone_filter: OnePole,
+    pub tone: f32,
+}
+
+/// Maximum number of cascaded preamp stages
+const MAX_PREAMP_STAGES: usize = 3;
+
+/// Interstage coupling capacitor cutoff frequency.
+/// Typically 10-30Hz — removes DC buildup between stages.
+const COUPLING_CUTOFF_HZ: f32 = 20.0;
+
+impl MultiStageDistortion {
+    pub fn new(num_stages: usize, drive: f32, tone: f32, sample_rate: f32) -> Self {
+        use super::filter::BiquadFilter;
+        use super::filter::FilterType;
+
+        let stages = num_stages.clamp(1, MAX_PREAMP_STAGES);
+
+        // Distribute gain across stages. Each stage gets progressively less
+        // gain to prevent excessive signal levels.
+        let stage_gains = match stages {
+            1 => [drive, 0.0, 0.0],
+            2 => [drive * 0.6, drive * 0.5, 0.0],
+            _ => [drive * 0.5, drive * 0.4, drive * 0.35],
+        };
+
+        let coupling_filters = std::array::from_fn(|_| {
+            BiquadFilter::new(FilterType::HighPass, COUPLING_CUTOFF_HZ, 0.707, sample_rate)
+        });
+
+        let coeff = 1.0 - tone.clamp(0.0, 1.0);
+
+        Self {
+            num_stages: stages,
+            stage_gains,
+            asymmetry: 0.6,
+            coupling_filters,
+            tone_filter: OnePole::new(coeff * 0.8),
+            tone,
+        }
+    }
+
+    /// Asymmetric tube waveshaper (same model as Distortion).
+    #[inline]
+    fn tube_waveshape(&self, x: f32) -> f32 {
+        if x >= 0.0 {
+            x.tanh()
+        } else {
+            let hardness = 1.0 + self.asymmetry * 2.0;
+            -(-x * hardness).tanh() / hardness
+        }
+    }
+
+    #[inline]
+    pub fn process(&mut self, input: f32) -> f32 {
+        let mut x = input;
+
+        for stage in 0..self.num_stages {
+            x *= self.stage_gains[stage];
+            x = self.tube_waveshape(x);
+            // Interstage coupling (HP) between stages — not after the last one
+            if stage < self.num_stages - 1 {
+                x = self.coupling_filters[stage].process(x);
+            }
+        }
+
+        self.tone_filter.process(x)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AmpPreset — complete amplifier signal chain configurations
+// ---------------------------------------------------------------------------
+
+/// Complete amp signal chain preset.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AmpPreset {
+    /// Clean: 1 stage low gain, Fender cab, bright tone stack
+    Clean,
+    /// Crunch: 2 stages moderate gain, Marshall cab, mid-forward
+    Crunch,
+    /// Overdrive: 2 stages higher gain, Marshall cab, scooped mids
+    Overdrive,
+    /// High Gain: 3 stages max gain, Marshall cab, tight and aggressive
+    HighGain,
+}
+
+impl AmpPreset {
+    /// Build a complete amp configuration: (distortion, tone_stack, cabinet).
+    pub fn build(
+        self,
+        sample_rate: f32,
+    ) -> (MultiStageDistortion, ToneStack, CabinetModel) {
+        match self {
+            AmpPreset::Clean => (
+                MultiStageDistortion::new(1, 2.0, 0.6, sample_rate),
+                ToneStack::fender(sample_rate),
+                CabinetModel::new(CabinetType::Fender1x12, sample_rate),
+            ),
+            AmpPreset::Crunch => (
+                MultiStageDistortion::new(2, 5.0, 0.5, sample_rate),
+                ToneStack::marshall(sample_rate),
+                CabinetModel::new(CabinetType::Marshall4x12, sample_rate),
+            ),
+            AmpPreset::Overdrive => (
+                MultiStageDistortion::new(2, 8.0, 0.55, sample_rate),
+                ToneStack::new(0.5, 0.3, 0.6, sample_rate),
+                CabinetModel::new(CabinetType::Marshall4x12, sample_rate),
+            ),
+            AmpPreset::HighGain => (
+                MultiStageDistortion::new(3, 12.0, 0.5, sample_rate),
+                ToneStack::new(0.6, 0.4, 0.55, sample_rate),
+                CabinetModel::new(CabinetType::Marshall4x12, sample_rate),
+            ),
+        }
+    }
+}
+
 /// A chain of effects applied in series: Distortion → ToneStack → Chorus → Delay → Reverb.
 ///
 /// Each effect is optional; `None` means bypassed.

@@ -65,6 +65,30 @@ play bloop-phys/test_output/phys_C7_mf.wav   # 高音
 
 ---
 
+## Phase 6: Amp/Cabinet 建模聽測
+
+**檔案：** `test_output/eguitar_test.wav`
+
+**測試結構（依序播放）：**
+1. Clean (amp_preset=0) — 1-stage, Fender 1x12 cab
+2. Crunch (amp_preset=1) — 2-stage, Marshall 4x12 cab
+3. Overdrive (amp_preset=2) — 2-stage higher gain, Marshall 4x12
+4. High Gain (amp_preset=3) — 3-stage, Marshall 4x12
+
+**怎麼聽：**
+1. 四種音色應該明顯不同：Clean 乾淨明亮，High Gain 厚重飽和
+2. Cabinet 差異：Fender 應該溫暖圓潤，Marshall 應該緊實有 presence
+3. Multi-stage 差異：更多 stage = 更多壓縮 + 泛音
+
+**判斷標準：**
+| 結果 | 下一步 |
+|------|--------|
+| 四種音色區別明顯 | 提交，進入 Phase 7 |
+| 差異太小 | 調 drive 分配或 cabinet 參數 |
+| 有 fizz/噪音 | 檢查 interstage coupling 或 cabinet LP |
+
+---
+
 ## Phase 5a: StringCoupler 弦共振聽測
 
 **檔案：** `test_output/sympathetic_test.wav`
