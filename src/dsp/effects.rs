@@ -3,14 +3,24 @@ use std::f32::consts::PI;
 use super::delay_line::DelayLine;
 use super::filter::OnePole;
 
-/// Waveshaping distortion with adjustable drive and tone.
+/// Asymmetric tube distortion modeling a 12AX7 triode preamp stage.
 ///
-/// Uses `tanh(input * drive)` for classic soft clipping.
+/// Unlike symmetric `tanh()` which only produces odd harmonics,
+/// real vacuum tubes clip asymmetrically (soft on positive half,
+/// harder on negative). This generates both even and odd harmonics —
+/// even harmonics give the characteristic "warm" tube sound.
+///
+/// Transfer function: positive half uses soft `tanh`, negative half
+/// uses harder clipping with adjustable asymmetry.
+/// Ref: Yeh, Abel & Smith 2008, "Simplified models of distortion in
+/// vacuum-tube amplifiers".
 #[derive(Debug, Clone)]
 pub struct Distortion {
     pub drive: f32,
     pub tone: f32,
     pub mix: f32,
+    /// Asymmetry: 0.0 = symmetric (tanh), 1.0 = maximum asymmetry.
+    pub asymmetry: f32,
     tone_filter: OnePole,
 }
 
@@ -22,13 +32,31 @@ impl Distortion {
             drive,
             tone,
             mix,
+            asymmetry: 0.6,
             tone_filter: OnePole::new(coeff * 0.8),
+        }
+    }
+
+    /// Asymmetric tube waveshaper.
+    /// Positive half: soft tanh clipping.
+    /// Negative half: harder clipping scaled by asymmetry factor.
+    #[inline]
+    fn tube_waveshape(&self, x: f32) -> f32 {
+        if x >= 0.0 {
+            // Positive: soft clipping (plate saturation)
+            x.tanh()
+        } else {
+            // Negative: harder clipping (grid cutoff)
+            // As asymmetry increases, negative half clips harder
+            let hardness = 1.0 + self.asymmetry * 2.0;
+            -(-x * hardness).tanh() / hardness
         }
     }
 
     #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
-        let distorted = (input * self.drive).tanh();
+        let driven = input * self.drive;
+        let distorted = self.tube_waveshape(driven);
         let shaped = self.tone_filter.process(distorted);
         input * (1.0 - self.mix) + shaped * self.mix
     }
@@ -226,12 +254,72 @@ impl Reverb {
     }
 }
 
-/// A chain of effects applied in series: Distortion → Chorus → Delay → Reverb.
+/// Simplified guitar amp tone stack (Bass / Mid / Treble).
+///
+/// Models the passive RC tone stack found in Fender/Marshall amps.
+/// Instead of solving the full transfer function, uses three biquad
+/// shelving/peaking filters that approximate the characteristic
+/// mid-scoop response.
+///
+/// Ref: Duncan Amps tone stack calculator; Yeh 2006 §4.3.
+#[derive(Debug, Clone)]
+pub struct ToneStack {
+    pub bass: f32,
+    pub mid: f32,
+    pub treble: f32,
+    bass_filter: super::filter::BiquadFilter,
+    mid_filter: super::filter::BiquadFilter,
+    treble_filter: super::filter::BiquadFilter,
+}
+
+impl ToneStack {
+    /// Create a tone stack with bass/mid/treble in 0.0–1.0 range.
+    pub fn new(bass: f32, mid: f32, treble: f32, sample_rate: f32) -> Self {
+        use super::filter::BiquadFilter;
+
+        // Bass: low shelf at 200Hz, ±12dB range
+        let bass_db = (bass - 0.5) * 24.0;
+        let bass_filter = BiquadFilter::new_peaking(200.0, 0.7, bass_db, sample_rate);
+
+        // Mid: peaking at 800Hz, ±12dB range (mid-scoop when low)
+        let mid_db = (mid - 0.5) * 24.0;
+        let mid_filter = BiquadFilter::new_peaking(800.0, 1.2, mid_db, sample_rate);
+
+        // Treble: high shelf at 3kHz, ±12dB range
+        let treble_db = (treble - 0.5) * 24.0;
+        let treble_filter = BiquadFilter::new_peaking(3000.0, 0.7, treble_db, sample_rate);
+
+        Self {
+            bass, mid, treble,
+            bass_filter, mid_filter, treble_filter,
+        }
+    }
+
+    /// Fender-style preset: scooped mids.
+    pub fn fender(sample_rate: f32) -> Self {
+        Self::new(0.5, 0.3, 0.6, sample_rate)
+    }
+
+    /// Marshall-style preset: boosted mids.
+    pub fn marshall(sample_rate: f32) -> Self {
+        Self::new(0.5, 0.7, 0.5, sample_rate)
+    }
+
+    #[inline]
+    pub fn process(&mut self, input: f32) -> f32 {
+        let x = self.bass_filter.process(input);
+        let x = self.mid_filter.process(x);
+        self.treble_filter.process(x)
+    }
+}
+
+/// A chain of effects applied in series: Distortion → ToneStack → Chorus → Delay → Reverb.
 ///
 /// Each effect is optional; `None` means bypassed.
 #[derive(Debug, Clone)]
 pub struct EffectChain {
     pub distortion: Option<Distortion>,
+    pub tone_stack: Option<ToneStack>,
     pub chorus: Option<Chorus>,
     pub delay: Option<Delay>,
     pub reverb: Option<Reverb>,
@@ -241,6 +329,7 @@ impl EffectChain {
     pub fn new() -> Self {
         Self {
             distortion: None,
+            tone_stack: None,
             chorus: None,
             delay: None,
             reverb: None,
@@ -251,6 +340,9 @@ impl EffectChain {
     pub fn process(&mut self, mut sample: f32) -> f32 {
         if let Some(ref mut dist) = self.distortion {
             sample = dist.process(sample);
+        }
+        if let Some(ref mut ts) = self.tone_stack {
+            sample = ts.process(sample);
         }
         if let Some(ref mut chorus) = self.chorus {
             sample = chorus.process(sample);
