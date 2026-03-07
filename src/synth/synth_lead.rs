@@ -1,4 +1,4 @@
-use crate::dsp::effects::{Chorus, Delay, EffectChain, Reverb};
+use crate::dsp::effects::{Chorus, Delay, EffectChain};
 use crate::dsp::envelope::Adsr;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::oscillator::{Oscillator, Waveform};
@@ -98,22 +98,6 @@ impl SynthLead {
             0.707,
             0.005, 0.1, 0.8, 0.1,
             EffectChain::new(),
-            sample_rate,
-        )
-    }
-
-    /// Saw pad — lush string-like pad.
-    pub fn pad(sample_rate: f32) -> Self {
-        let mut fx = EffectChain::new();
-        fx.chorus = Some(Chorus::new(0.8, 3.0, 0.4, sample_rate));
-        fx.reverb = Some(Reverb::new(2.5, 0.3, sample_rate));
-        Self::new(
-            Waveform::Saw,
-            12.0,   // wider detune for lush pad
-            2000.0,
-            0.707,
-            0.3, 0.2, 0.6, 1.0,
-            fx,
             sample_rate,
         )
     }

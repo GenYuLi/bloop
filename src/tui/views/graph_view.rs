@@ -582,3 +582,11 @@ fn render_builtin_instrument(
 
     Paragraph::new(lines).render(area, buf);
 }
+
+/// Return the number of stages in a built-in instrument's signal chain.
+/// Used by input.rs to bound cursor navigation.
+pub fn builtin_stage_count(inst: &InstrumentType) -> usize {
+    builtin_signal_chain(inst)
+        .map(|c| c.nodes.len())
+        .unwrap_or(0)
+}

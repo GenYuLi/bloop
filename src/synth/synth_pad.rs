@@ -186,59 +186,6 @@ impl SynthPad {
         }
     }
 
-    /// Warm pad preset: slow filter sweep, wide stereo.
-    pub fn warm(sample_rate: f32) -> Self {
-        let mut pad = Self::new(sample_rate);
-        pad.filter_cutoff = 600.0;
-        pad.filter_env_amount = 2500.0;
-        pad.filt_a = 1.2;
-        pad.filt_d = 1.5;
-        pad.filt_s = 0.2;
-        pad.amp_a = 0.6;
-        pad.detune_spread = 0.4;
-        pad
-    }
-
-    /// Bright pad preset: higher cutoff, faster attack.
-    pub fn bright(sample_rate: f32) -> Self {
-        let mut pad = Self::new(sample_rate);
-        pad.filter_cutoff = 2000.0;
-        pad.filter_env_amount = 4000.0;
-        pad.filt_a = 0.3;
-        pad.amp_a = 0.2;
-        pad.detune_spread = 0.6;
-        pad.stereo_width = 0.8;
-        pad
-    }
-
-    /// Dark pad preset: low cutoff, no filter envelope, heavy sub.
-    pub fn dark(sample_rate: f32) -> Self {
-        let mut pad = Self::new(sample_rate);
-        pad.filter_cutoff = 400.0;
-        pad.filter_env_amount = 800.0;
-        pad.filt_a = 2.0;
-        pad.filt_d = 2.0;
-        pad.filt_s = 0.5;
-        pad.sub_level = 0.5;
-        pad.lfo_rate = 0.15;
-        pad.lfo_depth = 200.0;
-        pad.lfo_target = LfoTarget::Cutoff;
-        pad
-    }
-
-    /// String pad preset: triangle wave, subtle detune.
-    pub fn strings(sample_rate: f32) -> Self {
-        let mut pad = Self::new(sample_rate);
-        pad.waveform = Waveform::Triangle;
-        pad.filter_cutoff = 3000.0;
-        pad.filter_env_amount = 1000.0;
-        pad.detune_spread = 0.25;
-        pad.sub_level = 0.0;
-        pad.amp_a = 0.5;
-        pad.amp_r = 2.0;
-        pad
-    }
-
     /// Apply a preset by index: 0=default, 1=warm, 2=bright, 3=dark, 4=strings.
     fn apply_preset(&mut self, idx: u8) {
         match idx {

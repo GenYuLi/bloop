@@ -4,6 +4,7 @@ use crate::sequencer::player::create_instrument;
 use crate::sequencer::track::InstrumentType;
 use crate::synth::params::default_params;
 use crate::tui::app::{App, AppMode, TransportState};
+use crate::tui::views::graph_view::builtin_stage_count;
 
 /// Process a key event and update the app state.
 pub fn handle_key(app: &mut App, key: KeyEvent) {
@@ -191,10 +192,7 @@ fn graph_node_count(app: &App) -> usize {
     };
     match &track.instrument {
         InstrumentType::Graph(def) => def.node_defs.len(),
-        other => {
-            // Count stages in built-in signal chain
-            builtin_node_count(other)
-        }
+        other => builtin_stage_count(other),
     }
 }
 
@@ -214,24 +212,6 @@ fn graph_param_count(app: &App) -> usize {
     }
 }
 
-/// Count stages in a built-in signal chain (mirrors graph_view.rs definitions).
-fn builtin_node_count(inst: &InstrumentType) -> usize {
-    match inst {
-        InstrumentType::AcousticGuitar => 6,
-        InstrumentType::ElectricGuitar => 7,
-        InstrumentType::Piano => 5,
-        InstrumentType::BassGuitar => 5,
-        InstrumentType::SynthPad => 7,
-        InstrumentType::SynthLead => 6,
-        InstrumentType::SynthBass => 5,
-        InstrumentType::SynthChip => 4,
-        InstrumentType::Drums => 5,
-        InstrumentType::Violin => 4,
-        InstrumentType::WaterDrop => 4,
-        InstrumentType::Guitar => 3,
-        _ => 0,
-    }
-}
 
 fn handle_timeline_keys(app: &mut App, key: KeyEvent) {
     match key.code {
