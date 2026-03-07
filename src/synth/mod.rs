@@ -8,6 +8,7 @@ pub mod piano;
 pub mod sampler;
 pub mod nature;
 pub mod synth_lead;
+pub mod synth_pad;
 pub mod electric_guitar;
 pub mod bowed_string;
 pub mod polyphonic;

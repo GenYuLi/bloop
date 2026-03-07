@@ -16,6 +16,7 @@ use crate::synth::sampler::Sampler;
 use crate::synth::bowed_string::BowedStringEnsemble;
 use crate::synth::electric_guitar::ElectricGuitar;
 use crate::synth::synth_lead::SynthLead;
+use crate::synth::synth_pad::SynthPad;
 use crate::synth::water_drop::WaterDrop;
 
 /// Create an instrument instance for the given type. Returns (instrument, optional audio buffer).
@@ -58,7 +59,7 @@ pub fn create_instrument(
         InstrumentType::Banyan => Box::new(Vegetation::banyan(sample_rate)),
         InstrumentType::SynthLead => Box::new(SynthLead::lead(sample_rate)),
         InstrumentType::SynthBass => Box::new(SynthLead::bass(sample_rate)),
-        InstrumentType::SynthPad => Box::new(SynthLead::pad(sample_rate)),
+        InstrumentType::SynthPad => Box::new(SynthPad::new(sample_rate)),
         InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
         InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
         InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),

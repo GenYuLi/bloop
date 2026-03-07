@@ -1,0 +1,19 @@
+@tempo 120
+
+track left_guitar guitar {
+    @pan -1.0
+    @volume 0.7
+    C4:q E4:q G4:q C5:q
+}
+
+track right_piano piano {
+    @pan 1.0
+    @volume 0.7
+    E4:q G4:q B4:q E5:q
+}
+
+track center_drums drums {
+    @pan 0.0
+    @volume 0.6
+    K:q S:q K:q S:q
+}

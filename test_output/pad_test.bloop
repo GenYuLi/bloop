@@ -1,0 +1,15 @@
+@tempo 80
+
+track pad_center pad {
+    @pan 0.0
+    @volume 0.6
+    Cmaj:w Fmaj:w Am:w Gmaj:w
+}
+
+track pad_left pad {
+    @pan -0.5
+    @volume 0.4
+    @param filter_cutoff 600
+    @param filter_env_amount 4000
+    E4:w G4:w A4:w B4:w
+}

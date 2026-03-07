@@ -1,0 +1,7 @@
+@tempo 120
+
+track left_only synth_lead {
+    @pan -1.0
+    @volume 0.8
+    C4:w E4:w
+}
