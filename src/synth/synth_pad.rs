@@ -1,6 +1,6 @@
 use std::f32::consts::PI;
 
-use crate::dsp::effects::{Chorus, EffectChain, Reverb};
+use crate::dsp::effects::{Chorus, Delay, EffectChain, Reverb};
 use crate::dsp::envelope::Adsr;
 use crate::dsp::filter::{BiquadFilter, FilterType};
 use crate::dsp::oscillator::Waveform;
@@ -113,6 +113,14 @@ pub struct SynthPad {
     lfo_depth: f32,
     lfo_target: LfoTarget,
     lfo_waveform: Waveform,
+
+    // === Effects ===
+    chorus_mix: f32,
+    delay_time: f32,
+    delay_feedback: f32,
+    delay_mix: f32,
+    reverb_decay: f32,
+    reverb_mix: f32,
 }
 
 impl SynthPad {
@@ -121,9 +129,17 @@ impl SynthPad {
             .map(|_| PadVoice::new(sample_rate))
             .collect();
 
+        let chorus_mix = 0.35;
+        let delay_time = 0.4;
+        let delay_feedback = 0.3;
+        let delay_mix = 0.15;
+        let reverb_decay = 3.0;
+        let reverb_mix = 0.25;
+
         let mut fx = EffectChain::new();
-        fx.chorus = Some(Chorus::new(0.6, 3.5, 0.35, sample_rate));
-        fx.reverb = Some(Reverb::new(3.0, 0.25, sample_rate));
+        fx.chorus = Some(Chorus::new(0.6, 3.5, chorus_mix, sample_rate));
+        fx.delay = Some(Delay::new(delay_time, delay_feedback, delay_mix, sample_rate));
+        fx.reverb = Some(Reverb::new(reverb_decay, reverb_mix, sample_rate));
 
         Self {
             voice_alloc: VoiceAllocator::new(MAX_VOICES),
@@ -160,6 +176,13 @@ impl SynthPad {
             lfo_depth: 0.0,
             lfo_target: LfoTarget::Cutoff,
             lfo_waveform: Waveform::Sine,
+
+            chorus_mix,
+            delay_time,
+            delay_feedback,
+            delay_mix,
+            reverb_decay,
+            reverb_mix,
         }
     }
 
@@ -214,6 +237,50 @@ impl SynthPad {
         pad.amp_a = 0.5;
         pad.amp_r = 2.0;
         pad
+    }
+
+    /// Apply a preset by index: 0=default, 1=warm, 2=bright, 3=dark, 4=strings.
+    fn apply_preset(&mut self, idx: u8) {
+        match idx {
+            1 => {
+                self.filter_cutoff = 600.0;
+                self.filter_env_amount = 2500.0;
+                self.filt_a = 1.2;
+                self.filt_d = 1.5;
+                self.filt_s = 0.2;
+                self.amp_a = 0.6;
+                self.detune_spread = 0.4;
+            }
+            2 => {
+                self.filter_cutoff = 2000.0;
+                self.filter_env_amount = 4000.0;
+                self.filt_a = 0.3;
+                self.amp_a = 0.2;
+                self.detune_spread = 0.6;
+                self.stereo_width = 0.8;
+            }
+            3 => {
+                self.filter_cutoff = 400.0;
+                self.filter_env_amount = 800.0;
+                self.filt_a = 2.0;
+                self.filt_d = 2.0;
+                self.filt_s = 0.5;
+                self.sub_level = 0.5;
+                self.lfo_rate = 0.15;
+                self.lfo_depth = 200.0;
+                self.lfo_target = LfoTarget::Cutoff;
+            }
+            4 => {
+                self.waveform = Waveform::Triangle;
+                self.filter_cutoff = 3000.0;
+                self.filter_env_amount = 1000.0;
+                self.detune_spread = 0.25;
+                self.sub_level = 0.0;
+                self.amp_a = 0.5;
+                self.amp_r = 2.0;
+            }
+            _ => {} // 0 or invalid: keep current settings
+        }
     }
 
     /// Generate one sample from a single oscillator at the given waveform.
@@ -535,6 +602,36 @@ impl Instrument for SynthPad {
                 min: 0.0, max: 4000.0, default: 0.0, value: self.lfo_depth,
                 unit: "", step: 10.0,
             },
+            ParamDescriptor {
+                id: "chorus_mix", name: "Chorus Mix",
+                min: 0.0, max: 1.0, default: 0.35, value: self.chorus_mix,
+                unit: "", step: 0.05,
+            },
+            ParamDescriptor {
+                id: "delay_time", name: "Delay Time",
+                min: 0.05, max: 1.0, default: 0.4, value: self.delay_time,
+                unit: "s", step: 0.01,
+            },
+            ParamDescriptor {
+                id: "delay_feedback", name: "Delay Feedback",
+                min: 0.0, max: 0.9, default: 0.3, value: self.delay_feedback,
+                unit: "", step: 0.05,
+            },
+            ParamDescriptor {
+                id: "delay_mix", name: "Delay Mix",
+                min: 0.0, max: 1.0, default: 0.15, value: self.delay_mix,
+                unit: "", step: 0.05,
+            },
+            ParamDescriptor {
+                id: "reverb_decay", name: "Reverb Decay",
+                min: 0.1, max: 8.0, default: 3.0, value: self.reverb_decay,
+                unit: "s", step: 0.1,
+            },
+            ParamDescriptor {
+                id: "reverb_mix", name: "Reverb Mix",
+                min: 0.0, max: 1.0, default: 0.25, value: self.reverb_mix,
+                unit: "", step: 0.05,
+            },
         ]
     }
 
@@ -577,6 +674,45 @@ impl Instrument for SynthPad {
                     _ => LfoTarget::Cutoff,
                 };
             }
+            "chorus_mix" => {
+                self.chorus_mix = value.clamp(0.0, 1.0);
+                if let Some(ref mut c) = self.effect_chain.chorus {
+                    c.mix = self.chorus_mix;
+                }
+            }
+            "delay_time" => {
+                self.delay_time = value.clamp(0.05, 1.0);
+                self.effect_chain.delay = Some(Delay::new(
+                    self.delay_time, self.delay_feedback, self.delay_mix, self.sample_rate,
+                ));
+            }
+            "delay_feedback" => {
+                self.delay_feedback = value.clamp(0.0, 0.9);
+                if let Some(ref mut d) = self.effect_chain.delay {
+                    d.feedback = self.delay_feedback;
+                }
+            }
+            "delay_mix" => {
+                self.delay_mix = value.clamp(0.0, 1.0);
+                if let Some(ref mut d) = self.effect_chain.delay {
+                    d.mix = self.delay_mix;
+                }
+            }
+            "reverb_decay" => {
+                self.reverb_decay = value.clamp(0.1, 8.0);
+                self.effect_chain.reverb = Some(Reverb::new(
+                    self.reverb_decay, self.reverb_mix, self.sample_rate,
+                ));
+            }
+            "reverb_mix" => {
+                self.reverb_mix = value.clamp(0.0, 1.0);
+                if let Some(ref mut r) = self.effect_chain.reverb {
+                    r.mix = self.reverb_mix;
+                }
+            }
+            "preset" => {
+                self.apply_preset(value as u8);
+            }
             _ => return Err(format!("Unknown pad param: '{}'", id)),
         }
         Ok(())
@@ -602,6 +738,12 @@ impl Instrument for SynthPad {
             "lfo_rate" => Some(self.lfo_rate),
             "lfo_depth" => Some(self.lfo_depth),
             "lfo_target" => Some(self.lfo_target as u8 as f32),
+            "chorus_mix" => Some(self.chorus_mix),
+            "delay_time" => Some(self.delay_time),
+            "delay_feedback" => Some(self.delay_feedback),
+            "delay_mix" => Some(self.delay_mix),
+            "reverb_decay" => Some(self.reverb_decay),
+            "reverb_mix" => Some(self.reverb_mix),
             _ => None,
         }
     }
