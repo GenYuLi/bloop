@@ -39,7 +39,8 @@ fn instrument_display_name(inst: &InstrumentType) -> String {
         InstrumentType::SynthBass => "Synth Bass (Saw)".to_string(),
         InstrumentType::SynthPad => "Synth Pad (Saw)".to_string(),
         InstrumentType::SynthChip => "Synth Chiptune (Square)".to_string(),
-        InstrumentType::ElectricGuitar => "Electric Guitar (KS + Distortion)".to_string(),
+        InstrumentType::ElectricGuitar => "Electric Guitar (KS + Amp)".to_string(),
+        InstrumentType::BassGuitar => "Bass Guitar (KS + Body)".to_string(),
         InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
         InstrumentType::Graph(def) => format!("Graph: {} ({} nodes)", def.name, def.node_defs.len()),
     }

@@ -38,6 +38,8 @@ pub enum InstrumentType {
     SynthChip,
     /// Electric guitar (Karplus-Strong + pickup + distortion).
     ElectricGuitar,
+    /// Physical-modeled bass guitar (4-string KS + body resonance).
+    BassGuitar,
     /// Bowed string ensemble (violin/strings).
     Violin,
     /// A user-defined modular DSP graph instrument.
@@ -65,6 +67,7 @@ impl InstrumentType {
             "electric_guitar" | "eguitar" | "distortion_guitar" => {
                 Some(InstrumentType::ElectricGuitar)
             }
+            "bass_guitar" | "bass_gtr" => Some(InstrumentType::BassGuitar),
             "violin" | "strings" | "bowed" => Some(InstrumentType::Violin),
             _ => None,
         }

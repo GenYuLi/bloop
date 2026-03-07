@@ -99,6 +99,25 @@ impl ModalBank {
         bank.add_mode(660.0, 10.0, 0.15);
         bank
     }
+
+    /// Bass guitar body: larger body, lower resonances, more low-frequency energy.
+    /// Ref: Woodhouse 2004 "On the synthesis of guitar plucks"
+    pub fn bass_guitar(sample_rate: f32) -> Self {
+        let mut bank = Self::new(sample_rate);
+        // Helmholtz resonance — deeper than guitar (larger body cavity)
+        bank.add_mode(65.0, 8.0, 1.0);
+        // Primary body mode — fundamental warmth
+        bank.add_mode(120.0, 15.0, 0.9);
+        // Coupled air-plate mode
+        bank.add_mode(170.0, 12.0, 0.6);
+        // Cross-grain body mode
+        bank.add_mode(250.0, 10.0, 0.4);
+        // Mid-body resonance
+        bank.add_mode(350.0, 8.0, 0.25);
+        // Upper body — less prominent in bass
+        bank.add_mode(500.0, 6.0, 0.12);
+        bank
+    }
 }
 
 impl ModalBank {

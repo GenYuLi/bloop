@@ -1,0 +1,28 @@
+@tempo 90
+@time 4/4
+
+# Bass guitar fingerstyle (default style=0)
+track finger bass_guitar {
+  @volume 0.8
+  @param style 0
+  E1:q _:e A1:e | D2:q _:e G1:e |
+  E1:e E1:e A1:q | D2:h |
+}
+
+# Bass guitar pick style
+track pick bass_guitar {
+  @volume 0.7
+  @param style 1
+  _:w | _:w | _:w | _:w |
+  E1:q _:e A1:e | D2:q _:e G1:e |
+  E1:e E1:e A1:q | D2:h |
+}
+
+# Bass guitar slap
+track slap bass_guitar {
+  @volume 0.7
+  @param style 2
+  _:w | _:w | _:w | _:w | _:w | _:w | _:w | _:w |
+  E1:e _:e A1:e _:e | G2:e _:e D2:e _:e |
+  E1:e E1:e _:e A1:e | D2:q _:q |
+}

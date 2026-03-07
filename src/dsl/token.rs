@@ -107,7 +107,8 @@ pub fn suggest_closest<'a>(input: &str, candidates: &[&'a str], max_distance: us
 pub const KNOWN_INSTRUMENTS: &[&str] = &[
     "guitar", "acoustic_guitar", "piano", "drums", "water", "rain", "wind", "leaf", "grass",
     "leaves", "tree", "banyan", "synth", "lead", "bass", "pad", "chip",
-    "chiptune", "eguitar", "electric_guitar", "violin", "strings",
+    "chiptune", "eguitar", "electric_guitar", "bass_guitar", "bass_gtr",
+    "violin", "strings",
 ];
 
 /// Known chord qualities for suggestions.

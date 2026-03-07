@@ -14,6 +14,7 @@ use crate::synth::nature::wind::Wind;
 use crate::synth::rain::Rain;
 use crate::synth::sampler::Sampler;
 use crate::synth::bowed_string::BowedStringEnsemble;
+use crate::synth::bass_guitar::BassGuitar;
 use crate::synth::electric_guitar::ElectricGuitar;
 use crate::synth::synth_lead::SynthLead;
 use crate::synth::synth_pad::SynthPad;
@@ -62,6 +63,7 @@ pub fn create_instrument(
         InstrumentType::SynthPad => Box::new(SynthPad::new(sample_rate)),
         InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
         InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
+        InstrumentType::BassGuitar => Box::new(BassGuitar::new(sample_rate)),
         InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),
         InstrumentType::AudioFile(path) => {
             match import::load_audio_file(path) {

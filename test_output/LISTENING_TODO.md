@@ -112,6 +112,33 @@ play bloop-phys/test_output/phys_C7_mf.wav   # 高音
 
 ---
 
+## Phase 7: Bass Guitar 聽測
+
+**檔案：** `test_output/bass_guitar_test.wav`
+
+**測試結構（依序播放，每種風格 2 小節）：**
+1. Finger (style=0) — 預設，圓潤溫暖的指彈（前 4 小節）
+2. Pick (style=1) — 撥片，較亮較硬（5-8 小節）
+3. Slap (style=2) — 拍弦，高能量短脈衝（9-12 小節）
+
+**音符：** E1, A1, D2, G2 — 對應 bass 四弦標準音高
+
+**怎麼聽：**
+1. 三種風格應該有明顯差異：Finger 溫暖悶、Pick 明亮利落、Slap 爆發力強
+2. 低音 E1 (41Hz) 應該有足夠的低頻能量，不要聽起來太薄
+3. Body resonance：應該有木質共鳴感，不是純正弦波
+4. 衰減自不自然（bass 弦應該比吉他弦衰減更慢）
+
+**判斷標準：**
+| 結果 | 下一步 |
+|------|--------|
+| 三種風格區別明顯，低頻飽滿 | 提交，進入 Phase 8 |
+| 風格差異不夠 | 調整 PluckStyle damping 係數 |
+| 低頻太弱或太轟 | 調 body_mix 或 ModalBank 頻率 |
+| 有咔噠聲/數位噪音 | 檢查 delay line 長度或 feedback |
+
+---
+
 ## 之前的測試（Bloop 主線）
 
 以下是之前 Stereo / SynthPad 的測試，留著備查。
