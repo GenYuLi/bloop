@@ -30,8 +30,8 @@ Requires Rust 1.85+ (edition 2024). System deps: Linux needs `libasound2-dev lib
 ### Module Map
 
 - **`src/main.rs`** — CLI dispatch (play/export/import/analyze/demo/TUI)
-- **`src/synth/`** — Instrument implementations. All implement the `Instrument` trait (`instrument.rs`) which produces one sample at a time via `process()` or block-based via `process_block()`. Key files: `acoustic_guitar.rs` (KS + DispersionAllpass + ModalBank body), `guitar.rs` (legacy KS, used by ElectricGuitar), `piano.rs` (commuted waveguide), `drums/` (modal synthesis).
-- **`src/dsp/`** — Low-level DSP primitives: oscillators, ADSR envelopes, biquad filters, delay lines, noise generators, effects chain (reverb, chorus, distortion, delay).
+- **`src/synth/`** — Instrument implementations. All implement the `Instrument` trait (`instrument.rs`) which produces one sample at a time via `process()` or block-based via `process_block()`. Key files: `acoustic_guitar.rs` (KS + DispersionAllpass + ModalBank body), `electric_guitar.rs` (wraps AcousticGuitar + PickupModel RLC + ToneStack), `piano.rs` (commuted waveguide + scattering matrix), `drums/` (modal synthesis).
+- **`src/dsp/`** — Low-level DSP primitives: oscillators, ADSR envelopes, biquad filters, delay lines, noise generators, effects chain (distortion with asymmetric tube model, tone stack, chorus, delay, reverb).
 - **`src/sequencer/`** — Song structure (`Song`, `Track`, `NoteEvent`), `InstrumentType` enum (18 variants), and `Player` which drives the render pipeline.
 - **`src/dsl/`** — `.bloop` file parser (hand-written recursive descent in `parser.rs`) and TOML config loader.
 - **`src/audio/`** — Real-time output via `cpal`, WAV/MP3 encoding, audio file import via `symphonia`.
@@ -67,6 +67,15 @@ See `memory/rust-conventions.md` for full details. Key rules:
 - **Error handling**: `Result` for public API, never panic in hot path, `debug_assert!` for invariants.
 - **New instruments**: Add to `InstrumentType` enum + `create_instrument()` factory + parser string mapping + `ParamDescriptor` for all params.
 - **New DspNode**: Implement trait + register in factory + add `pub mod` in mod.rs + provide `process_one()` if per-sample + write tests.
+
+## bloop-phys 子專案
+
+`bloop-phys/` 是獨立 Rust workspace，專注物理建模研究（鋼琴為首要目標）。
+有自己的 `CLAUDE.md`、`docs/`、`crates/`。詳見 `bloop-phys/CLAUDE.md`。
+
+兩個專案可平行開發：
+- **Bloop 主線**：Pad 改進、新樂器、DSL 功能
+- **bloop-phys**：物理建模研究 → Phase D 成果帶回 Bloop
 
 ## Testing
 

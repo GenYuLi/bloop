@@ -1105,7 +1105,80 @@ if line.starts_with("track ") {          // 現有，優先匹配
 - DSL 新增：中途 `@param`、參數漸變 `0.3 -> 0.9 :4bars`
 - DSL 新增：`@key`, `@swing`
 
-### Phase 3：DDSP + 人聲
+### Phase 3：物理建模研究 + Pad 合成器改進
+
+#### 3a. 物理建模研究引擎（bloop-phys 子專案）
+
+獨立 workspace，詳見 `bloop-phys/docs/plans/2026-03-07-bloop-phys-design.md`。
+
+- Phase 0：基礎研究（論文 + 開源演算法萃取 + GPL 剝離）
+- Phase A：音色量測系統（LSD + MFCC + Zimtohrli + DTW）
+- Phase B：鋼琴核心物理（Waveguide stiff string + Hammer ODE + 耦合弦）
+- Phase C：響板 + 調參
+- Phase D：成果帶回 Bloop（Instrument trait 包裝）
+
+#### 3b. Pad 合成器升級
+
+現況：`SynthPad` 只是 `SynthLead::pad()` preset（雙振盪器 Saw + LP 2kHz + Chorus + Reverb）。
+與真實 Pad 音色（如 Roland JP-8000 Supersaw、Korg Minilogue）差距極大。
+
+**改進路線：**
+
+1. **Supersaw / Unison 引擎**
+   - 7 個去調振盪器（不是 2 個），可配置 voice count (1–7)
+   - 去調量分佈：中心 ±spread，非均勻（Roland 式 Supersaw profile）
+   - 混音比：中心聲量大，旁側聲量小
+   - DSP Graph node：`UnisonOsc { voices: 7, spread: 0.5, mix_profile: Roland }`
+
+2. **濾波器包絡（Filter Envelope）**
+   - 獨立的 ADSR 控制濾波器 cutoff
+   - Env amount：0 = 不動, 1.0 = 全程 sweep
+   - 典型 Pad 用法：cutoff 從低位慢慢打開（filter attack 2-4 秒）
+   - 參數：`filter_env_amount`, `filter_env_a`, `filter_env_d`, `filter_env_s`, `filter_env_r`
+
+3. **LFO 調變**
+   - LFO → filter cutoff（自動 wah-wah）
+   - LFO → amplitude（tremolo）
+   - LFO → pitch（vibrato，已有基礎）
+   - 可選目標 + 速率 + 深度
+   - 參數：`lfo_rate`, `lfo_depth`, `lfo_target` (cutoff/amp/pitch)
+
+4. **Sub-oscillator**
+   - -1 octave sine 或 square，加底部厚度
+   - 混音量可調
+   - 參數：`sub_osc_level`, `sub_osc_wave` (sine/square)
+
+5. **波形選擇**
+   - 現有：只有 Saw
+   - 需要：Saw, Square, Pulse (可調 width), Triangle
+   - 進階（Phase 4+）：Wavetable
+
+6. **Stereo 寬度**
+   - 左右聲道 unison voice 分配
+   - Haas effect（微量 delay 差異）
+   - 參數：`stereo_width` (0.0 mono – 1.0 full)
+
+**實作方式：**
+
+- 新建 `src/synth/synth_pad.rs`，不再是 SynthLead preset
+- 實作 `Instrument` trait，16 聲 `VoiceAllocator`
+- 每個 voice 內部：`UnisonOsc` (7 osc) → Filter (w/ filter env) → Amp envelope → LFO mod
+- 共用 effects chain（Chorus + Reverb + 可選 Delay）
+- DSP Graph 方式：可以用現有 node 組裝，或作為獨立樂器
+
+**DSL 用法不變：**
+```
+track pad synth_pad {
+  @param filter_cutoff 1200
+  @param unison_voices 5
+  @param unison_spread 0.4
+  @param filter_env_amount 0.6
+  @param filter_env_a 2.0
+  C4:w D4:w E4:w
+}
+```
+
+#### 3c. DDSP + 人聲（延後）
 
 - Python training script (`ddsp/train.py`)
 - burn + wgpu inference
@@ -1119,7 +1192,9 @@ if line.starts_with("track ") {          // 現有，優先匹配
 
 Phase 1 完成後，使用者就可以用 DSP Graph 設計自訂樂器。
 Phase 2 完成後，使用者就有完整的作曲能力（滑音、段落、漸強）。
-Phase 3 完成後，使用者可以從真實錄音學習音色 + AI 人聲。
+Phase 3a 完成後，鋼琴/吉他音色大幅提升（物理建模研究成果帶回）。
+Phase 3b 完成後，Pad 音色達到現代合成器水準（Supersaw + filter envelope + LFO）。
+Phase 3c 完成後，使用者可以從真實錄音學習音色 + AI 人聲。
 
 ---
 
