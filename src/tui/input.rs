@@ -1,6 +1,7 @@
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
 
 use crate::sequencer::player::create_instrument;
+use crate::sequencer::track::InstrumentType;
 use crate::synth::params::default_params;
 use crate::tui::app::{App, AppMode, TransportState};
 
@@ -109,14 +110,126 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
 }
 
 fn handle_graph_view_keys(app: &mut App, key: KeyEvent) {
-    match key.code {
-        // Navigate tracks
-        KeyCode::Char('j') | KeyCode::Down => app.next_track(),
-        KeyCode::Char('k') | KeyCode::Up => app.prev_track(),
-        // Tab to switch tracks
-        KeyCode::Tab => app.next_track(),
-        KeyCode::BackTab => app.prev_track(),
-        _ => {}
+    let node_count = graph_node_count(app);
+
+    if app.graph_expanded {
+        // Expanded mode: navigate params within selected node
+        let param_count = graph_param_count(app);
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => {
+                if param_count > 0 {
+                    app.graph_param_idx = (app.graph_param_idx + 1) % param_count;
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if param_count > 0 {
+                    app.graph_param_idx = if app.graph_param_idx == 0 {
+                        param_count - 1
+                    } else {
+                        app.graph_param_idx - 1
+                    };
+                }
+            }
+            KeyCode::Enter | KeyCode::Esc => {
+                app.graph_expanded = false;
+                app.graph_param_idx = 0;
+            }
+            KeyCode::Tab => {
+                app.graph_expanded = false;
+                app.next_track();
+                app.graph_selected_node = 0;
+            }
+            KeyCode::BackTab => {
+                app.graph_expanded = false;
+                app.prev_track();
+                app.graph_selected_node = 0;
+            }
+            _ => {}
+        }
+    } else {
+        // Normal mode: navigate nodes
+        match key.code {
+            KeyCode::Char('j') | KeyCode::Down => {
+                if node_count > 0 {
+                    app.graph_selected_node = (app.graph_selected_node + 1) % node_count;
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if node_count > 0 {
+                    app.graph_selected_node = if app.graph_selected_node == 0 {
+                        node_count - 1
+                    } else {
+                        app.graph_selected_node - 1
+                    };
+                }
+            }
+            KeyCode::Enter => {
+                // Only expand for Graph instruments with params
+                if graph_param_count(app) > 0 {
+                    app.graph_expanded = true;
+                    app.graph_param_idx = 0;
+                }
+            }
+            KeyCode::Tab => {
+                app.next_track();
+                app.graph_selected_node = 0;
+            }
+            KeyCode::BackTab => {
+                app.prev_track();
+                app.graph_selected_node = 0;
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Get the number of navigable nodes for the current track's graph view.
+fn graph_node_count(app: &App) -> usize {
+    let track = match app.current_track() {
+        Some(t) => t,
+        None => return 0,
+    };
+    match &track.instrument {
+        InstrumentType::Graph(def) => def.node_defs.len(),
+        other => {
+            // Count stages in built-in signal chain
+            builtin_node_count(other)
+        }
+    }
+}
+
+/// Get the param count for the selected node (Graph instruments only).
+fn graph_param_count(app: &App) -> usize {
+    let track = match app.current_track() {
+        Some(t) => t,
+        None => return 0,
+    };
+    match &track.instrument {
+        InstrumentType::Graph(def) => def
+            .node_defs
+            .get(app.graph_selected_node)
+            .map(|n| n.params.len())
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// Count stages in a built-in signal chain (mirrors graph_view.rs definitions).
+fn builtin_node_count(inst: &InstrumentType) -> usize {
+    match inst {
+        InstrumentType::AcousticGuitar => 6,
+        InstrumentType::ElectricGuitar => 7,
+        InstrumentType::Piano => 5,
+        InstrumentType::BassGuitar => 5,
+        InstrumentType::SynthPad => 7,
+        InstrumentType::SynthLead => 6,
+        InstrumentType::SynthBass => 5,
+        InstrumentType::SynthChip => 4,
+        InstrumentType::Drums => 5,
+        InstrumentType::Violin => 4,
+        InstrumentType::WaterDrop => 4,
+        InstrumentType::Guitar => 3,
+        _ => 0,
     }
 }
 

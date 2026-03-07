@@ -36,6 +36,12 @@ pub struct App {
     pub status_message: String,
     /// Selected parameter index in InstrumentPanel.
     pub selected_param: usize,
+    /// GraphView: selected node index.
+    pub graph_selected_node: usize,
+    /// GraphView: selected param index within expanded node.
+    pub graph_param_idx: usize,
+    /// GraphView: whether the selected node's params are expanded.
+    pub graph_expanded: bool,
     /// Channel for sending preview audio to the audio thread.
     pub preview_tx: Option<std::sync::mpsc::Sender<Vec<f32>>>,
 }
@@ -58,6 +64,9 @@ impl App {
             should_quit: false,
             status_message: "Welcome to Bloop! Press '?' for help.".to_string(),
             selected_param: 0,
+            graph_selected_node: 0,
+            graph_param_idx: 0,
+            graph_expanded: false,
             preview_tx: None,
         }
     }
@@ -75,6 +84,9 @@ impl App {
             should_quit: false,
             status_message: String::new(),
             selected_param: 0,
+            graph_selected_node: 0,
+            graph_param_idx: 0,
+            graph_expanded: false,
             preview_tx: None,
         }
     }
