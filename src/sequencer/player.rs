@@ -91,13 +91,14 @@ pub fn create_instrument(
 pub const BLOCK_SIZE: usize = 64;
 
 /// Plays a Song by advancing through time, triggering instrument events,
-/// and mixing all tracks together. Supports per-track and master EQ.
+/// and mixing all tracks together. Supports stereo output with per-track
+/// pan, per-track EQ, and master EQ.
 pub struct Player {
     sample_rate: f32,
     instruments: Vec<Box<dyn Instrument>>,
     /// For each track, playback state + optional audio file buffer.
     track_state: Vec<TrackPlayState>,
-    /// Per-track graphic EQ
+    /// Per-track graphic EQ (stereo-capable)
     track_eqs: Vec<GraphicEq>,
     /// Master bus EQ (applied after all tracks are mixed)
     pub master_eq: GraphicEq,
@@ -105,6 +106,8 @@ pub struct Player {
     total_samples: u64,
     tempo: f32,
     track_volumes: Vec<f32>,
+    /// Per-track pan: -1.0 = full left, 0.0 = center, 1.0 = full right.
+    track_pans: Vec<f32>,
 }
 
 struct TrackPlayState {
@@ -120,12 +123,23 @@ struct TrackPlayState {
     active_ramps: Vec<TrackEvent>,
 }
 
+/// Constant-power pan law: returns (left_gain, right_gain) for pan in -1.0..1.0.
+/// At center (0.0): both channels get ~0.707 (-3dB).
+/// At extremes: one channel gets 1.0, the other 0.0.
+#[inline]
+fn pan_gains(pan: f32) -> (f32, f32) {
+    use std::f32::consts::FRAC_PI_4;
+    let angle = (pan.clamp(-1.0, 1.0) + 1.0) * FRAC_PI_4; // 0..π/2
+    (angle.cos(), angle.sin())
+}
+
 impl Player {
     /// Create a player for the given song.
     pub fn new(song: &Song, sample_rate: f32) -> Self {
         let mut instruments: Vec<Box<dyn Instrument>> = Vec::new();
         let mut track_state = Vec::new();
         let mut track_volumes = Vec::new();
+        let mut track_pans = Vec::new();
         let mut track_eqs = Vec::new();
 
         for track in &song.tracks {
@@ -159,6 +173,7 @@ impl Player {
             }
             track_eqs.push(eq);
             track_volumes.push(track.volume);
+            track_pans.push(track.pan);
         }
 
         // Add a small tail for reverb/decay
@@ -175,6 +190,7 @@ impl Player {
             total_samples,
             tempo: song.tempo,
             track_volumes,
+            track_pans,
         }
     }
 
@@ -188,126 +204,41 @@ impl Player {
         self.current_sample as f32 / self.sample_rate
     }
 
-    /// Generate the next audio sample (mono).
-    pub fn next_sample(&mut self, song: &Song) -> f32 {
-        if self.is_done() {
-            return 0.0;
-        }
-
-        let current_beat =
-            self.current_sample as f32 / self.sample_rate * self.tempo / 60.0;
-
-        let mut mix = 0.0;
-
-        // Process each track
-        for (track_idx, track) in song.tracks.iter().enumerate() {
-            let state = &mut self.track_state[track_idx];
-
-            let track_sample = if let Some(ref buf) = state.audio_buffer {
-                // AudioFile track: direct playback from buffer
-                let idx = state.audio_offset as usize;
-                state.audio_offset += 1;
-                if idx < buf.len() {
-                    buf[idx]
-                } else {
-                    0.0
-                }
-            } else {
-                // Instrument track: trigger events and process
-                while state.event_cursor < track.events.len() {
-                    let event = &track.events[state.event_cursor];
-                    if event.beat() <= current_beat {
-                        dispatch_event(
-                            event,
-                            &mut self.instruments[state.instrument_idx],
-                            self.sample_rate,
-                            self.tempo,
-                            self.current_sample,
-                            &mut state.active_notes,
-                            &mut state.active_ramps,
-                        );
-                        state.event_cursor += 1;
-                    } else {
-                        break;
-                    }
-                }
-
-                // Release finished notes
-                let current_sample = self.current_sample;
-                let inst = &mut self.instruments[state.instrument_idx];
-                state.active_notes.retain(|&(note, off_sample)| {
-                    if current_sample >= off_sample {
-                        inst.note_off(note);
-                        false
-                    } else {
-                        true
-                    }
-                });
-
-                // Apply active ramps (control-rate parameter interpolation)
-                apply_ramps(
-                    &state.active_ramps,
-                    current_beat,
-                    &mut self.instruments[state.instrument_idx],
-                );
-                state.active_ramps.retain(|r| {
-                    if let TrackEvent::ParamRamp { end_beat, .. } = r {
-                        current_beat < *end_beat
-                    } else {
-                        false
-                    }
-                });
-
-                self.instruments[state.instrument_idx].process()
-            };
-
-            // Apply per-track EQ
-            let eq_sample = self.track_eqs[track_idx].process(track_sample);
-
-            // Apply track volume
-            let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
-            mix += eq_sample * volume;
-        }
-
-        self.current_sample += 1;
-
-        // Apply master EQ
-        let mastered = self.master_eq.process(mix);
-
-        // Soft clip to prevent harsh distortion
-        soft_clip(mastered)
-    }
-
-    /// Render a block of audio samples. Events are triggered at block boundaries.
-    /// `output` length should be <= BLOCK_SIZE.
+    /// Render a block of stereo audio. `output` is interleaved [L,R,L,R,...].
+    /// `output.len()` must be even and <= BLOCK_SIZE * 2.
     pub fn render_block(&mut self, song: &Song, output: &mut [f32]) {
-        let block_len = output.len();
+        let frames = output.len() / 2;
         output.fill(0.0);
 
         if self.is_done() {
             return;
         }
 
-        let block_end_sample = (self.current_sample + block_len as u64).min(self.total_samples);
+        let block_end_sample = (self.current_sample + frames as u64).min(self.total_samples);
         let block_end_beat = block_end_sample as f32 / self.sample_rate * self.tempo / 60.0;
         let block_start_beat = self.current_sample as f32 / self.sample_rate * self.tempo / 60.0;
 
+        // Mono track buffer (reused per track)
         let mut track_buf = [0.0f32; BLOCK_SIZE];
+        // Stereo track buffer for native stereo instruments
+        let mut track_stereo_buf = [0.0f32; BLOCK_SIZE * 2];
 
         for (track_idx, track) in song.tracks.iter().enumerate() {
             let state = &mut self.track_state[track_idx];
+            let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
+            let pan = self.track_pans.get(track_idx).copied().unwrap_or(0.0);
+            let (pan_l, pan_r) = pan_gains(pan);
 
             if let Some(ref buf) = state.audio_buffer {
-                // AudioFile track: copy from buffer
-                let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
-                for i in 0..block_len {
+                // AudioFile track: copy from buffer, apply EQ + pan + volume
+                for i in 0..frames {
                     let idx = state.audio_offset as usize + i;
-                    if idx < buf.len() {
-                        let eq_sample = self.track_eqs[track_idx].process(buf[idx]);
-                        output[i] += eq_sample * volume;
-                    }
+                    let raw = if idx < buf.len() { buf[idx] } else { 0.0 };
+                    let [eq_l, eq_r] = self.track_eqs[track_idx].process_stereo([raw, raw]);
+                    output[i * 2] += eq_l * volume * pan_l;
+                    output[i * 2 + 1] += eq_r * volume * pan_r;
                 }
-                state.audio_offset += block_len as u64;
+                state.audio_offset += frames as u64;
             } else {
                 // Trigger events in this block window
                 while state.event_cursor < track.events.len() {
@@ -354,37 +285,57 @@ impl Player {
                     }
                 });
 
-                // Process block of audio from instrument
-                let track_block = &mut track_buf[..block_len];
-                self.instruments[state.instrument_idx].process_block(track_block);
+                let inst = &mut self.instruments[state.instrument_idx];
 
-                // Apply per-track EQ and volume, mix into output
-                let volume = self.track_volumes.get(track_idx).copied().unwrap_or(0.8);
-                for i in 0..block_len {
-                    let eq_sample = self.track_eqs[track_idx].process(track_block[i]);
-                    output[i] += eq_sample * volume;
+                if inst.is_stereo() {
+                    // Native stereo instrument: use process_block_stereo
+                    let stereo_block = &mut track_stereo_buf[..frames * 2];
+                    inst.process_block_stereo(stereo_block);
+
+                    for i in 0..frames {
+                        let raw_l = stereo_block[i * 2];
+                        let raw_r = stereo_block[i * 2 + 1];
+                        let [eq_l, eq_r] = self.track_eqs[track_idx]
+                            .process_stereo([raw_l, raw_r]);
+                        output[i * 2] += eq_l * volume * pan_l;
+                        output[i * 2 + 1] += eq_r * volume * pan_r;
+                    }
+                } else {
+                    // Mono instrument: process then apply pan
+                    let track_block = &mut track_buf[..frames];
+                    inst.process_block(track_block);
+
+                    for i in 0..frames {
+                        let [eq_l, eq_r] = self.track_eqs[track_idx]
+                            .process_stereo([track_block[i], track_block[i]]);
+                        output[i * 2] += eq_l * volume * pan_l;
+                        output[i * 2 + 1] += eq_r * volume * pan_r;
+                    }
                 }
             }
         }
 
-        // Apply master EQ + soft clip
-        for sample in output.iter_mut() {
-            *sample = soft_clip(self.master_eq.process(*sample));
+        // Apply master EQ + soft clip (stereo)
+        for i in 0..frames {
+            let [l, r] = self.master_eq.process_stereo([output[i * 2], output[i * 2 + 1]]);
+            output[i * 2] = soft_clip(l);
+            output[i * 2 + 1] = soft_clip(r);
         }
 
-        self.current_sample += block_len as u64;
+        self.current_sample += frames as u64;
     }
 
-    /// Render the entire song to a buffer using block-based processing.
+    /// Render the entire song to a stereo interleaved buffer [L,R,L,R,...].
     pub fn render_to_buffer(&mut self, song: &Song) -> Vec<f32> {
-        let mut buffer = Vec::with_capacity(self.total_samples as usize);
-        let mut block = [0.0f32; BLOCK_SIZE];
+        let stereo_samples = self.total_samples as usize * 2;
+        let mut buffer = Vec::with_capacity(stereo_samples);
+        let mut block = [0.0f32; BLOCK_SIZE * 2];
 
         while !self.is_done() {
             let remaining = (self.total_samples - self.current_sample) as usize;
-            let n = remaining.min(BLOCK_SIZE);
-            self.render_block(song, &mut block[..n]);
-            buffer.extend_from_slice(&block[..n]);
+            let frames = remaining.min(BLOCK_SIZE);
+            self.render_block(song, &mut block[..frames * 2]);
+            buffer.extend_from_slice(&block[..frames * 2]);
         }
         buffer
     }
@@ -396,7 +347,7 @@ fn dispatch_event(
     inst: &mut Box<dyn Instrument>,
     sample_rate: f32,
     tempo: f32,
-    current_sample: u64,
+    _current_sample: u64,
     active_notes: &mut Vec<(u8, u64)>,
     active_ramps: &mut Vec<TrackEvent>,
 ) {
@@ -468,6 +419,7 @@ fn apply_ramps(
 }
 
 /// Soft clipping using tanh-like function.
+#[inline]
 fn soft_clip(x: f32) -> f32 {
     if x.abs() < 0.5 {
         x

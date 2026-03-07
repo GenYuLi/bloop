@@ -10,7 +10,22 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     /// Start the audio engine with a callback that fills mono samples.
-    pub fn start<F>(mut callback: F) -> Result<Self, String>
+    pub fn start<F>(callback: F) -> Result<Self, String>
+    where
+        F: FnMut(&mut [f32]) + Send + 'static,
+    {
+        Self::start_with_channels(1, callback)
+    }
+
+    /// Start the audio engine with a callback that fills stereo interleaved samples.
+    pub fn start_stereo<F>(callback: F) -> Result<Self, String>
+    where
+        F: FnMut(&mut [f32]) + Send + 'static,
+    {
+        Self::start_with_channels(2, callback)
+    }
+
+    fn start_with_channels<F>(channels: u16, mut callback: F) -> Result<Self, String>
     where
         F: FnMut(&mut [f32]) + Send + 'static,
     {
@@ -20,7 +35,7 @@ impl AudioEngine {
             .ok_or_else(|| "No audio output device found".to_string())?;
 
         let config = cpal::StreamConfig {
-            channels: 1,
+            channels,
             sample_rate: cpal::SampleRate(DEFAULT_SAMPLE_RATE),
             buffer_size: cpal::BufferSize::Default,
         };

@@ -13,15 +13,19 @@ pub const BAND_LABELS: [&str; NUM_BANDS] = [
     "31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K",
 ];
 
-/// 10-band Graphic Equalizer.
+/// Q factor for 1-octave bandwidth (adjacent bands are ~1 octave apart).
+const EQ_Q: f32 = 1.414;
+
+/// 10-band Graphic Equalizer with stereo support.
 ///
 /// Each band is a peaking/bell biquad filter at an ISO standard frequency.
 /// Gains range from -12dB to +12dB. At 0dB, the filter is transparent.
 ///
-/// The Q value is set so adjacent bands overlap at their -3dB points,
-/// giving smooth frequency response when multiple bands are adjusted.
+/// L/R channels use independent filter state but shared gain settings,
+/// so each channel's history doesn't bleed into the other.
 pub struct GraphicEq {
-    bands: [BiquadFilter; NUM_BANDS],
+    bands_l: [BiquadFilter; NUM_BANDS],
+    bands_r: [BiquadFilter; NUM_BANDS],
     gains_db: [f32; NUM_BANDS],
     sample_rate: f32,
     enabled: bool,
@@ -29,14 +33,16 @@ pub struct GraphicEq {
 
 impl GraphicEq {
     pub fn new(sample_rate: f32) -> Self {
-        // Q for 1-octave bandwidth (adjacent bands are ~1 octave apart)
-        let q = 1.414;
-        let bands = std::array::from_fn(|i| {
-            BiquadFilter::new_peaking(BAND_FREQUENCIES[i], q, 0.0, sample_rate)
+        let bands_l = std::array::from_fn(|i| {
+            BiquadFilter::new_peaking(BAND_FREQUENCIES[i], EQ_Q, 0.0, sample_rate)
+        });
+        let bands_r = std::array::from_fn(|i| {
+            BiquadFilter::new_peaking(BAND_FREQUENCIES[i], EQ_Q, 0.0, sample_rate)
         });
 
         Self {
-            bands,
+            bands_l,
+            bands_r,
             gains_db: [0.0; NUM_BANDS],
             sample_rate,
             enabled: true,
@@ -50,11 +56,16 @@ impl GraphicEq {
         }
         let gain_db = gain_db.clamp(-12.0, 12.0);
         self.gains_db[band] = gain_db;
-        let q = 1.414;
-        self.bands[band].set_gain_db(
+        self.bands_l[band].set_gain_db(
             gain_db,
             BAND_FREQUENCIES[band],
-            q,
+            EQ_Q,
+            self.sample_rate,
+        );
+        self.bands_r[band].set_gain_db(
+            gain_db,
+            BAND_FREQUENCIES[band],
+            EQ_Q,
             self.sample_rate,
         );
     }
@@ -90,27 +101,48 @@ impl GraphicEq {
 
     pub fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
-        let q = 1.414;
         for i in 0..NUM_BANDS {
-            self.bands[i].set_gain_db(
+            self.bands_l[i].set_gain_db(
                 self.gains_db[i],
                 BAND_FREQUENCIES[i],
-                q,
+                EQ_Q,
+                rate,
+            );
+            self.bands_r[i].set_gain_db(
+                self.gains_db[i],
+                BAND_FREQUENCIES[i],
+                EQ_Q,
                 rate,
             );
         }
     }
 
-    /// Process one sample through all 10 bands in series.
+    /// Process one mono sample through all 10 bands (left channel state).
     pub fn process(&mut self, input: f32) -> f32 {
         if !self.enabled {
             return input;
         }
 
         let mut sample = input;
-        for band in &mut self.bands {
+        for band in &mut self.bands_l {
             sample = band.process(sample);
         }
         sample
+    }
+
+    /// Process one stereo frame [L, R] through independent L/R filter chains.
+    #[inline]
+    pub fn process_stereo(&mut self, input: [f32; 2]) -> [f32; 2] {
+        if !self.enabled {
+            return input;
+        }
+
+        let mut l = input[0];
+        let mut r = input[1];
+        for i in 0..NUM_BANDS {
+            l = self.bands_l[i].process(l);
+            r = self.bands_r[i].process(r);
+        }
+        [l, r]
     }
 }

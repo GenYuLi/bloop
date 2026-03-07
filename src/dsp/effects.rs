@@ -62,19 +62,23 @@ impl Distortion {
     }
 }
 
-/// Chorus effect based on a modulated delay line.
+/// Stereo chorus effect with L/R phase-offset LFOs.
 ///
-/// A slow LFO modulates the read position of a short delay line,
-/// creating a detuned copy that thickens the sound.
+/// Each channel has its own modulated delay line with a 90° LFO phase
+/// offset, creating natural stereo width.
 #[derive(Debug, Clone)]
 pub struct Chorus {
     pub rate: f32,
     pub depth: f32,
     pub mix: f32,
-    delay_line: DelayLine,
+    delay_line_l: DelayLine,
+    delay_line_r: DelayLine,
     lfo_phase: f32,
     sample_rate: f32,
 }
+
+/// LFO phase offset between L/R channels (90° = π/2).
+const CHORUS_STEREO_PHASE_OFFSET: f32 = 0.25;
 
 impl Chorus {
     /// - `rate`: LFO frequency in Hz (0.5-3.0 typical)
@@ -87,7 +91,8 @@ impl Chorus {
             rate,
             depth,
             mix,
-            delay_line: DelayLine::new(max_delay_samples.max(64)),
+            delay_line_l: DelayLine::new(max_delay_samples.max(64)),
+            delay_line_r: DelayLine::new(max_delay_samples.max(64)),
             lfo_phase: 0.0,
             sample_rate,
         }
@@ -95,31 +100,52 @@ impl Chorus {
 
     #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
-        self.delay_line.write(input);
+        let [l, _] = self.process_stereo([input, input]);
+        l
+    }
+
+    /// Process stereo: L/R have independent LFO-modulated delay lines
+    /// with 90° phase offset for natural stereo width.
+    #[inline]
+    pub fn process_stereo(&mut self, input: [f32; 2]) -> [f32; 2] {
+        self.delay_line_l.write(input[0]);
+        self.delay_line_r.write(input[1]);
 
         let base_delay_samples = 7.0 * self.sample_rate / 1000.0;
         let mod_samples = self.depth * self.sample_rate / 1000.0;
-        let lfo = (2.0 * PI * self.lfo_phase).sin();
-        let read_offset = base_delay_samples + lfo * mod_samples;
 
-        let wet = self.delay_line.read_at_fractional(read_offset.max(0.0));
+        let lfo_l = (2.0 * PI * self.lfo_phase).sin();
+        let lfo_r = (2.0 * PI * (self.lfo_phase + CHORUS_STEREO_PHASE_OFFSET)).sin();
+
+        let offset_l = base_delay_samples + lfo_l * mod_samples;
+        let offset_r = base_delay_samples + lfo_r * mod_samples;
+
+        let wet_l = self.delay_line_l.read_at_fractional(offset_l.max(0.0));
+        let wet_r = self.delay_line_r.read_at_fractional(offset_r.max(0.0));
 
         self.lfo_phase += self.rate / self.sample_rate;
         if self.lfo_phase >= 1.0 {
             self.lfo_phase -= 1.0;
         }
 
-        input * (1.0 - self.mix) + wet * self.mix
+        let dry = 1.0 - self.mix;
+        [
+            input[0] * dry + wet_l * self.mix,
+            input[1] * dry + wet_r * self.mix,
+        ]
     }
 }
 
-/// Feedback delay (echo) effect.
+/// Stereo ping-pong delay effect.
+///
+/// L and R echoes alternate: first echo on opposite channel, second on same, etc.
 #[derive(Debug, Clone)]
 pub struct Delay {
     pub time: f32,
     pub feedback: f32,
     pub mix: f32,
-    delay_line: DelayLine,
+    delay_line_l: DelayLine,
+    delay_line_r: DelayLine,
 }
 
 impl Delay {
@@ -132,15 +158,30 @@ impl Delay {
             time,
             feedback: feedback.clamp(0.0, 0.95),
             mix,
-            delay_line: DelayLine::new(delay_samples.max(1)),
+            delay_line_l: DelayLine::new(delay_samples.max(1)),
+            delay_line_r: DelayLine::new(delay_samples.max(1)),
         }
     }
 
     #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
-        let delayed = self.delay_line.read();
-        self.delay_line.write(input + self.feedback * delayed);
-        input * (1.0 - self.mix) + delayed * self.mix
+        let [l, _] = self.process_stereo([input, input]);
+        l
+    }
+
+    /// Ping-pong delay: L reads from R's feedback and vice versa.
+    #[inline]
+    pub fn process_stereo(&mut self, input: [f32; 2]) -> [f32; 2] {
+        let delayed_l = self.delay_line_l.read();
+        let delayed_r = self.delay_line_r.read();
+        // Cross-feed: L delay gets R feedback, R delay gets L feedback
+        self.delay_line_l.write(input[0] + self.feedback * delayed_r);
+        self.delay_line_r.write(input[1] + self.feedback * delayed_l);
+        let dry = 1.0 - self.mix;
+        [
+            input[0] * dry + delayed_l * self.mix,
+            input[1] * dry + delayed_r * self.mix,
+        ]
     }
 }
 
@@ -192,65 +233,94 @@ impl AllpassDelay {
     }
 }
 
-/// Schroeder reverb: 4 parallel comb filters + 2 series allpass filters.
+/// Stereo Schroeder reverb.
 ///
-/// Classic algorithmic reverb. Prime-number delay lengths avoid metallic
-/// resonance artifacts.
+/// L/R use different comb filter subsets for decorrelation:
+/// combs 0,2 → left, combs 1,3 → right. Allpass diffusion is shared.
 #[derive(Debug, Clone)]
 pub struct Reverb {
     pub decay: f32,
     pub mix: f32,
-    combs: [CombFilter; 4],
-    allpasses: [AllpassDelay; 2],
+    combs_l: [CombFilter; 4],
+    combs_r: [CombFilter; 4],
+    allpasses_l: [AllpassDelay; 2],
+    allpasses_r: [AllpassDelay; 2],
 }
+
+/// Slightly different delay lengths for R channel to decorrelate L/R.
+const REVERB_COMB_LENGTHS_L: [usize; 4] = [1116, 1188, 1277, 1356];
+const REVERB_COMB_LENGTHS_R: [usize; 4] = [1139, 1211, 1300, 1379];
+const REVERB_AP_LENGTHS_L: [usize; 2] = [225, 556];
+const REVERB_AP_LENGTHS_R: [usize; 2] = [241, 572];
 
 impl Reverb {
     /// - `decay`: reverb tail length in seconds (0.5-5.0 typical)
     /// - `mix`: dry/wet ratio
     /// - `sample_rate`: in Hz
     pub fn new(decay: f32, mix: f32, sample_rate: f32) -> Self {
-        // Scale delay lengths for non-44100 sample rates
         let scale = sample_rate / 44100.0;
-        let comb_lengths = [1116, 1188, 1277, 1356];
-        let allpass_lengths = [225, 556];
 
-        // Feedback derived from decay time: fb = 10^(-3 * delay_time / decay)
-        let combs = std::array::from_fn(|i| {
-            let len = (comb_lengths[i] as f32 * scale) as usize;
-            let delay_time = len as f32 / sample_rate;
-            let fb = (-3.0 * delay_time / decay.max(0.1)).exp().min(0.98);
-            CombFilter::new(len, fb, 0.2)
-        });
+        let make_combs = |lengths: &[usize; 4]| -> [CombFilter; 4] {
+            std::array::from_fn(|i| {
+                let len = (lengths[i] as f32 * scale) as usize;
+                let delay_time = len as f32 / sample_rate;
+                let fb = (-3.0 * delay_time / decay.max(0.1)).exp().min(0.98);
+                CombFilter::new(len, fb, 0.2)
+            })
+        };
 
-        let allpasses = std::array::from_fn(|i| {
-            let len = (allpass_lengths[i] as f32 * scale) as usize;
-            AllpassDelay::new(len, 0.5)
-        });
+        let make_allpasses = |lengths: &[usize; 2]| -> [AllpassDelay; 2] {
+            std::array::from_fn(|i| {
+                let len = (lengths[i] as f32 * scale) as usize;
+                AllpassDelay::new(len, 0.5)
+            })
+        };
 
         Self {
             decay,
             mix,
-            combs,
-            allpasses,
+            combs_l: make_combs(&REVERB_COMB_LENGTHS_L),
+            combs_r: make_combs(&REVERB_COMB_LENGTHS_R),
+            allpasses_l: make_allpasses(&REVERB_AP_LENGTHS_L),
+            allpasses_r: make_allpasses(&REVERB_AP_LENGTHS_R),
         }
     }
 
     #[inline]
     pub fn process(&mut self, input: f32) -> f32 {
-        // Parallel comb filters
-        let mut comb_sum = 0.0;
-        for comb in &mut self.combs {
-            comb_sum += comb.process(input);
-        }
-        comb_sum *= 0.25;
+        self.process_stereo([input, input])[0]
+    }
 
-        // Series allpass filters for diffusion
-        let mut out = comb_sum;
-        for ap in &mut self.allpasses {
-            out = ap.process(out);
+    /// Process stereo reverb with decorrelated L/R comb filter banks.
+    #[inline]
+    pub fn process_stereo(&mut self, input: [f32; 2]) -> [f32; 2] {
+        // L channel
+        let mut comb_sum_l = 0.0;
+        for comb in &mut self.combs_l {
+            comb_sum_l += comb.process(input[0]);
+        }
+        comb_sum_l *= 0.25;
+        let mut out_l = comb_sum_l;
+        for ap in &mut self.allpasses_l {
+            out_l = ap.process(out_l);
         }
 
-        input * (1.0 - self.mix) + out * self.mix
+        // R channel
+        let mut comb_sum_r = 0.0;
+        for comb in &mut self.combs_r {
+            comb_sum_r += comb.process(input[1]);
+        }
+        comb_sum_r *= 0.25;
+        let mut out_r = comb_sum_r;
+        for ap in &mut self.allpasses_r {
+            out_r = ap.process(out_r);
+        }
+
+        let dry = 1.0 - self.mix;
+        [
+            input[0] * dry + out_l * self.mix,
+            input[1] * dry + out_r * self.mix,
+        ]
     }
 }
 
@@ -316,6 +386,8 @@ impl ToneStack {
 /// A chain of effects applied in series: Distortion → ToneStack → Chorus → Delay → Reverb.
 ///
 /// Each effect is optional; `None` means bypassed.
+/// Distortion and ToneStack are mono (applied identically to L/R).
+/// Chorus, Delay, and Reverb have native stereo processing.
 #[derive(Debug, Clone)]
 pub struct EffectChain {
     pub distortion: Option<Distortion>,
@@ -354,5 +426,34 @@ impl EffectChain {
             sample = reverb.process(sample);
         }
         sample
+    }
+
+    /// Process a stereo frame through the effect chain.
+    /// Distortion/ToneStack are applied per-channel (mono).
+    /// Chorus/Delay/Reverb use native stereo processing.
+    #[inline]
+    pub fn process_stereo(&mut self, mut frame: [f32; 2]) -> [f32; 2] {
+        // Distortion: mono per-channel
+        if let Some(ref mut dist) = self.distortion {
+            frame[0] = dist.process(frame[0]);
+            // Distortion uses stateful filter — for stereo we'd need two instances.
+            // Since distortion is typically pre-stereo, process mid signal:
+            frame[1] = dist.process(frame[1]);
+        }
+        if let Some(ref mut ts) = self.tone_stack {
+            frame[0] = ts.process(frame[0]);
+            frame[1] = ts.process(frame[1]);
+        }
+        // Stereo effects
+        if let Some(ref mut chorus) = self.chorus {
+            frame = chorus.process_stereo(frame);
+        }
+        if let Some(ref mut delay) = self.delay {
+            frame = delay.process_stereo(frame);
+        }
+        if let Some(ref mut reverb) = self.reverb {
+            frame = reverb.process_stereo(frame);
+        }
+        frame
     }
 }

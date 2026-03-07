@@ -39,6 +39,29 @@ pub trait Instrument: Send + Sync {
         }
     }
 
+    /// Whether this instrument produces native stereo output.
+    fn is_stereo(&self) -> bool {
+        false
+    }
+
+    /// Generate the next stereo sample as [L, R].
+    /// Default: duplicates mono to both channels.
+    fn process_stereo(&mut self) -> [f32; 2] {
+        let s = self.process();
+        [s, s]
+    }
+
+    /// Process a block of stereo samples into interleaved [L, R, L, R, ...].
+    /// `output` length must be even. Default calls process_stereo() N/2 times.
+    fn process_block_stereo(&mut self, output: &mut [f32]) {
+        let frames = output.len() / 2;
+        for i in 0..frames {
+            let [l, r] = self.process_stereo();
+            output[i * 2] = l;
+            output[i * 2 + 1] = r;
+        }
+    }
+
     /// Return descriptors for all editable parameters.
     fn params(&self) -> Vec<ParamDescriptor> {
         Vec::new()

@@ -520,6 +520,22 @@ fn parse_track_block(
                 )
             })?;
             i += 2;
+        } else if tokens[i] == "@pan" {
+            // @pan <value> — stereo pan (-1.0 left to 1.0 right), consumed here
+            if i + 1 >= tokens.len() {
+                return Err(format!(
+                    "Line {}: @pan requires a value (e.g. @pan -0.5)",
+                    start_line + 1
+                ));
+            }
+            let val_str = tokens[i + 1];
+            track.pan = val_str.parse::<f32>().map_err(|_| {
+                format!(
+                    "Line {}: invalid @pan value '{}'",
+                    start_line + 1, val_str
+                )
+            })?.clamp(-1.0, 1.0);
+            i += 2;
         } else if tokens[i] == "@duration" {
             // @duration <Nbars> or <Nbeats> — for ambient tracks, consumed here
             if i + 1 >= tokens.len() {
@@ -1765,6 +1781,30 @@ track melody guitar {
 "#;
         let song = parse_bloop(input).unwrap();
         assert!((song.tracks[0].volume - 0.6).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_pan_directive() {
+        let input = r#"
+track melody guitar {
+    @pan -0.3
+    C4:q D4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert!((song.tracks[0].pan - (-0.3)).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_pan_directive_clamped() {
+        let input = r#"
+track melody guitar {
+    @pan 2.5
+    C4:q
+}
+"#;
+        let song = parse_bloop(input).unwrap();
+        assert!((song.tracks[0].pan - 1.0).abs() < 0.001);
     }
 
     #[test]

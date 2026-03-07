@@ -387,10 +387,10 @@ fn play_file(filename: &str) -> Result<(), Box<dyn std::error::Error>> {
         .rsplit_once('.')
         .map(|(base, _)| format!("{}.wav", base))
         .unwrap_or_else(|| "output.wav".to_string());
-    wav::write_wav_mono(&wav_name, &buffer, DEFAULT_SAMPLE_RATE)?;
-    println!("Exported to {}", wav_name);
+    wav::write_wav_stereo(&wav_name, &buffer, DEFAULT_SAMPLE_RATE)?;
+    println!("Exported to {} (stereo)", wav_name);
 
-    match try_realtime_playback(&buffer) {
+    match try_realtime_playback_stereo(&buffer) {
         Ok(()) => {}
         Err(e) => println!("(No real-time playback: {})", e),
     }
@@ -406,10 +406,10 @@ fn export_file(input: &str, output: &str) -> Result<(), Box<dyn std::error::Erro
     let buffer = player.render_to_buffer(&song);
 
     if output.ends_with(".mp3") {
-        mp3::write_mp3_mono(output, &buffer, DEFAULT_SAMPLE_RATE)
+        mp3::write_mp3_stereo(output, &buffer, DEFAULT_SAMPLE_RATE)
             .map_err(|e| format!("MP3 export error: {}", e))?;
     } else {
-        wav::write_wav_mono(output, &buffer, DEFAULT_SAMPLE_RATE)?;
+        wav::write_wav_stereo(output, &buffer, DEFAULT_SAMPLE_RATE)?;
     }
 
     println!("Exported {} ({:.1}s) to {}", input, song.duration_seconds(), output);
@@ -479,10 +479,10 @@ fn play_demo() -> Result<(), Box<dyn std::error::Error>> {
     let mut player = Player::new(&song, sr);
     let buffer = player.render_to_buffer(&song);
 
-    wav::write_wav_mono("demo.wav", &buffer, DEFAULT_SAMPLE_RATE)?;
-    println!("Exported demo.wav ({:.1}s)", song.duration_seconds());
+    wav::write_wav_stereo("demo.wav", &buffer, DEFAULT_SAMPLE_RATE)?;
+    println!("Exported demo.wav ({:.1}s, stereo)", song.duration_seconds());
 
-    match try_realtime_playback(&buffer) {
+    match try_realtime_playback_stereo(&buffer) {
         Ok(()) => {}
         Err(e) => println!("(No real-time playback: {})", e),
     }
@@ -490,7 +490,7 @@ fn play_demo() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Try to play audio through speakers. Fails gracefully if no audio device.
+/// Try to play mono audio through speakers. Fails gracefully if no audio device.
 fn try_realtime_playback(buffer: &[f32]) -> Result<(), String> {
     let buf = buffer.to_vec();
     let pos = std::sync::Arc::new(std::sync::Mutex::new(0usize));
@@ -509,7 +509,6 @@ fn try_realtime_playback(buffer: &[f32]) -> Result<(), String> {
         }
     })?;
 
-    // Wait for playback to finish
     println!("Playing through speakers...");
     loop {
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -518,7 +517,38 @@ fn try_realtime_playback(buffer: &[f32]) -> Result<(), String> {
             break;
         }
     }
-    // Small delay to let the audio buffer drain
+    std::thread::sleep(std::time::Duration::from_millis(200));
+
+    Ok(())
+}
+
+/// Try to play stereo interleaved audio through speakers.
+fn try_realtime_playback_stereo(buffer: &[f32]) -> Result<(), String> {
+    let buf = buffer.to_vec();
+    let pos = std::sync::Arc::new(std::sync::Mutex::new(0usize));
+    let pos_clone = pos.clone();
+    let buf_len = buf.len();
+
+    let _engine = AudioEngine::start_stereo(move |data: &mut [f32]| {
+        let mut p = pos_clone.lock().unwrap();
+        for sample in data.iter_mut() {
+            if *p < buf_len {
+                *sample = buf[*p];
+                *p += 1;
+            } else {
+                *sample = 0.0;
+            }
+        }
+    })?;
+
+    println!("Playing through speakers (stereo)...");
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let p = *pos.lock().unwrap();
+        if p >= buf_len {
+            break;
+        }
+    }
     std::thread::sleep(std::time::Duration::from_millis(200));
 
     Ok(())

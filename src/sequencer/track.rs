@@ -78,6 +78,8 @@ pub struct Track {
     pub instrument: InstrumentType,
     pub events: Vec<TrackEvent>,
     pub volume: f32,
+    /// Stereo pan position: -1.0 = full left, 0.0 = center, 1.0 = full right.
+    pub pan: f32,
     /// Per-track EQ settings (10 bands, gains in dB).
     /// None means flat (no EQ applied).
     pub eq_gains: Option<[f32; 10]>,
@@ -92,6 +94,7 @@ impl Track {
             instrument,
             events: Vec::new(),
             volume: 0.8,
+            pan: 0.0,
             eq_gains: None,
             instrument_params: HashMap::new(),
         }
