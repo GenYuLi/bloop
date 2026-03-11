@@ -1,0 +1,12 @@
+[package]
+name = "phys-export"
+description = "Bridge between bloop-phys models and Bloop Instrument trait"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phys-piano = { path = "../phys-piano" }
+phys-core = { path = "../phys-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }

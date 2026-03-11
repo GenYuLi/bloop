@@ -1,0 +1,56 @@
+@tempo 78
+@time 4/4
+
+# Fingerstyle attempt: bass + melody + chord on one guitar
+# Using classical guitar for warmth
+track fingerstyle acoustic_guitar {
+  @volume 0.75
+  @pan 0.0
+  @param body_type 0
+  @param brightness 0.4
+  @param pick_width 6
+  @param pluck_pos 0.16
+  @param feedback 0.9998
+  @param body_mix 1.0
+  @param sympathetic_mix 0.25
+
+  # Bar 1: Am arpeggio with bass (A2) + melody on top
+  A2:e E3:e A3:e C4:e E4:e C4:e A3:e E3:e |
+
+  # Bar 2: F with walking bass
+  F2:e C3:e A3:e C4:e F4:e C4:e A3:e C3:e |
+
+  # Bar 3: C with melody reaching up
+  C3:e G3:e E4:e G4:e C5:e G4:e E4:e G3:e |
+
+  # Bar 4: G with resolve
+  G2:e B2:e D3:e G3:e B3:e D4:e G4:e D4:e |
+
+  # Bar 5-6: More melodic — bass + chord hits
+  A2:e Am:e _:e E4:q. A2:e Am:e |
+  F2:e F:e _:e C4:q. F2:e F:e |
+
+  # Bar 7-8: Closing phrase
+  C3:e E3:e G3:e C4:e E4:h |
+  A2:e C3:e E3:e A3:q. _:q |
+}
+
+# Second guitar: high melody doubling (subtle)
+track melody acoustic_guitar {
+  @volume 0.35
+  @pan 0.15
+  @param body_type 0
+  @param brightness 0.3
+  @param pick_width 10
+  @param pluck_pos 0.2
+  @param feedback 0.9998
+
+  # Let first guitar establish for 4 bars
+  _:w | _:w | _:w | _:w |
+
+  # Enter with a simple high melody
+  E4:q C5:q A4:h |
+  F4:q A4:q C5:h |
+  E4:q G4:q C5:q E5:q |
+  A4:w |
+}

@@ -1,0 +1,159 @@
+# 江湖行 (Wandering the Jianghu)
+#
+# A fast-paced Chinese guqin-style piece using three modal acoustic guitars.
+# Scale: A minor pentatonic (A  C  D  E  G)
+#
+# Track layout:
+#   melody    — lead voice, high register, rapid pentatonic runs + leaps
+#   counter   — middle voice, harmonic dialogue, answers the melody
+#   bass_line — low register, rhythmic plucked bass anchors each phrase
+#
+# Structure (24 bars @ 132 BPM ≈ 1:05):
+#   Intro  :  bars  1– 4   (melody + counter; bass enters bar 3)
+#   A 段   :  bars  5–12   (full texture, main theme)
+#   B 段   :  bars 13–20   (development, rapid runs, climax at bar 19)
+#   Outro  :  bars 21–24   (theme descends, resolves to A)
+
+@tempo 132
+@time 4/4
+
+
+# ── 主旋律 (Lead melody) ──────────────────────────────────────────────────
+#
+# Bright, close-to-bridge pluck (like pipa nail technique).
+# Uses sixteenth-note runs for the 古風 快撥 (rapid plucking) feel.
+
+track melody acoustic_guitar {
+    @volume 0.80
+    @pan -0.10
+    @param brightness 0.55
+    @param feedback 0.9997
+    @param pluck_pos 0.10
+    @param body_mix 0.50
+
+    # --- Intro (bars 1–4): melodic statement, unhurried ---
+    A4:q E5:q G5:q A5:q |
+    G5:e E5:e D5:e C5:e A4:h |
+    C5:e D5:e E5:q D5:e C5:e A4:q |
+    E5:h _:h |
+
+    # --- A 段 (bars 5–12): main theme ---
+    E5:e G5:e A5:q G5:e E5:e D5:q |
+    D5:q E5:e D5:e C5:q A4:q |
+    A4:s C5:s D5:s E5:s G5:e E5:e D5:q C5:q |
+    A4:q E5:e G5:e A5:h |
+    G5:e A5:e G5:q E5:e D5:e C5:q |
+    A4:q C5:e D5:e E5:q G5:q |
+    G5:s A5:s G5:s E5:s D5:e E5:e G5:q A5:q |
+    E5:h D5:q C5:q |
+
+    # --- B 段 (bars 13–20): development, higher intensity ---
+    A4:s C5:s D5:s E5:s G5:s A5:s G5:s E5:s D5:q C5:q |
+    A5:h G5:e E5:e D5:e C5:e |
+    D5:e _:e E5:q G5:e _:e A5:q |
+    E5:q E5:e G5:e A5:q G5:q |
+    A5:q G5:e E5:e D5:q E5:q |
+    G5:e E5:e D5:q C5:e A4:e E5:q |
+    A4:s C5:s D5:s E5:s G5:e A5:e G5:q E5:q |
+    A5:h _:h |
+
+    # --- Outro (bars 21–24): descend, breathe, resolve ---
+    E5:q G5:q A5:h |
+    G5:e E5:e D5:e C5:e A4:h |
+    A4:e C5:e D5:q E5:q _:q |
+    A4:w |
+}
+
+
+# ── 對位中聲部 (Counter voice) ─────────────────────────────────────────────
+#
+# Warm middle tone — responds when melody breathes,
+# harmonises during the rapid runs.
+
+track counter acoustic_guitar {
+    @volume 0.65
+    @pan 0.18
+    @param brightness 0.35
+    @param feedback 0.9996
+    @param pluck_pos 0.17
+    @param body_mix 0.55
+
+    # --- Intro ---
+    _:h A3:q E4:q |
+    _:h E4:q D4:q |
+    A3:q E4:q G4:q A4:q |
+    A3:h _:h |
+
+    # --- A 段 ---
+    A3:q C4:e D4:e E4:q G4:q |
+    G3:q A3:e G3:e E3:q A3:q |
+    E3:s G3:s A3:s C4:s D4:e E4:e D4:q C4:q |
+    A3:q E4:e G4:e A4:h |
+    G3:q A3:e G3:e E3:q A3:q |
+    A3:e G3:e E3:q D3:q E3:q |
+    A3:e C4:e D4:e E4:e G4:q E4:q |
+    E4:h D4:q C4:q |
+
+    # --- B 段 ---
+    A3:q _:e A3:e A3:q G3:q |
+    E4:h D4:e C4:e A3:q |
+    D4:q _:q E4:q D4:q |
+    E4:q D4:e C4:e A3:q E3:q |
+    A3:q G3:e E3:e D3:q E3:q |
+    G3:q A3:e G3:e E3:q D3:q |
+    A3:q C4:q D4:q E4:q |
+    A3:h _:h |
+
+    # --- Outro ---
+    E4:q G4:q A4:h |
+    G4:e E4:e D4:q C4:q A3:q |
+    A3:q C4:q D4:q E4:q |
+    A3:w |
+}
+
+
+# ── 低音撥弦 (Plucked bass) ──────────────────────────────────────────────
+#
+# Round, warm bass — outlines harmony on strong beats,
+# fills gaps with walking pentatonic figures.
+
+track bass_line acoustic_guitar {
+    @volume 0.72
+    @pan 0.0
+    @param brightness 0.20
+    @param feedback 0.9995
+    @param pluck_pos 0.22
+    @param body_mix 0.60
+
+    # --- Intro (bass enters quietly at bar 3) ---
+    _:w |
+    _:w |
+    A2:q _:q E3:q _:q |
+    A2:h _:h |
+
+    # --- A 段 ---
+    A2:q _:q A2:e C3:e E3:q |
+    G2:q _:q G2:e D3:e G3:q |
+    A2:q E3:q A3:q _:q |
+    A2:h E2:q A2:q |
+    G2:q _:q G2:e D3:e G3:q |
+    A2:q _:q A2:e G2:e E2:q |
+    A2:q C3:e D3:e E3:q G3:q |
+    E2:h A2:h |
+
+    # --- B 段 (driving — every beat) ---
+    A2:q _:e A2:e A2:q A2:q |
+    A2:h G2:q E2:q |
+    D3:q _:q E3:q _:q |
+    E2:q E2:e G2:e A2:q E2:q |
+    A2:q _:e A2:e G2:q E2:q |
+    G2:q A2:e G2:e E2:q D3:q |
+    A2:q C3:q D3:q E3:q |
+    A2:h _:h |
+
+    # --- Outro ---
+    A2:q E3:q A3:h |
+    G2:q A2:e G2:e E2:q A2:q |
+    A2:q C3:q E3:q A3:q |
+    A2:w |
+}

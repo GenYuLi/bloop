@@ -1,0 +1,14 @@
+@tempo 60
+@time 4/4
+
+track low_note acoustic_guitar {
+  @volume 0.75
+  @param body_type 0
+  @param brightness 0.4
+  @param pick_width 6
+  @param pluck_pos 0.16
+  @param feedback 0.9998
+  @param body_mix 1.0
+
+  A2:w |
+}

@@ -1,0 +1,73 @@
+@tempo 72
+@time 4/4
+
+# 和弦進行：C - Am - F - G × 2
+# 鋼琴為主角，貝斯＋墊音輔助
+
+# ── 右手旋律 ────────────────────────────────────────────────
+track rh phys_piano {
+  @volume 0.55
+  @pan -0.1
+
+  # 第一段
+  E5:q  D5:q  C5:q  G4:q  |
+  A4:q  B4:q  C5:h         |
+  C5:q  A4:q  G4:h         |
+  B4:q  D5:q  G4:h         |
+
+  # 第二段（高八度變奏）
+  G5:q  E5:q  D5:q  C5:q  |
+  E5:q  C5:q  A4:h         |
+  F5:q  D5:q  C5:q  A4:q  |
+  G4:w                     |
+}
+
+# ── 左手和弦 ────────────────────────────────────────────────
+track lh phys_piano {
+  @volume 0.45
+  @pan -0.1
+  @param gain 0.3
+
+  # 第一段：C - Am - F - G
+  C3maj:h  C3maj:h  |
+  Am:h     Am:h     |
+  F3maj:h  F3maj:h  |
+  G3maj:h  G3maj:h  |
+
+  # 第二段
+  C3maj:h  C3maj:h  |
+  Am:h     Am:h     |
+  F3maj:h  F3maj:h  |
+  G3maj:w           |
+}
+
+# ── 貝斯 ────────────────────────────────────────────────────
+track bass bass_guitar {
+  @volume 0.45
+  @pan 0.0
+
+  C2:q  C2:q  G1:h  |
+  A1:q  A1:q  E1:h  |
+  F1:q  F1:q  C1:h  |
+  G1:q  G1:q  D1:h  |
+  C2:q  C2:q  G1:h  |
+  A1:q  A1:q  E1:h  |
+  F1:q  F1:q  C1:h  |
+  G1:w              |
+}
+
+# ── 墊音（非常輕，只是空間感）───────────────────────────────
+track pad synth_pad {
+  @volume 0.15
+  @pan 0.0
+  @param cutoff 450.0
+
+  C3:w  |
+  A2:w  |
+  F2:w  |
+  G2:w  |
+  C3:w  |
+  A2:w  |
+  F2:w  |
+  G2:w  |
+}

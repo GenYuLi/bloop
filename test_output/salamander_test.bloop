@@ -1,0 +1,10 @@
+@tempo 72
+@time 4/4
+
+track melody salamander_piano {
+  @param sustain_pedal 1.0
+  C4:q  E4:q  G4:q  C5:q  |
+  G3:q  B3:q  D4:q  G4:q  |
+  F3:q  A3:q  C4:q  F4:q  |
+  C3:h  G3:h              |
+}

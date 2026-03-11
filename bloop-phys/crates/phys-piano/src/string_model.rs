@@ -1,0 +1,395 @@
+//! Stiff piano string: DWGS (Digital Waveguide with Stiffness).
+//!
+//! Assembles phys-core primitives into a complete string model:
+//! - DelayLine: traveling wave propagation
+//! - AllpassChain: inharmonicity from string stiffness (B coefficient)
+//! - Biquad loss filter: frequency-dependent damping
+//!
+//! The string is modeled as two delay lines (upper/lower rails) with
+//! a single loss+dispersion filter at the bridge end. Force injection
+//! from the hammer enters at the strike point.
+//!
+//! References:
+//! - Smith 1992: "Physical modeling using digital waveguides"
+//! - Bank & Sujbert 2005: frequency-dependent loss filter design
+//! - Rauhala & Välimäki 2006: tunable dispersion filter
+
+use phys_core::allpass::AllpassChain;
+use phys_core::biquad::Biquad;
+use phys_core::delay_line::DelayLine;
+
+/// String parameters for one piano string.
+#[derive(Debug, Clone, Copy)]
+pub struct StringParams {
+    /// Fundamental frequency in Hz.
+    pub fundamental_hz: f64,
+    /// Inharmonicity coefficient B = π²Ed⁴/(64TL²).
+    pub b_coefficient: f64,
+    /// Frequency-independent damping (air resistance), 1/s.
+    pub b1_damping: f64,
+    /// Frequency-dependent damping (internal friction), 1/(rad²·s).
+    pub b2_damping: f64,
+}
+
+impl StringParams {
+    /// Create string parameters for a given MIDI note.
+    ///
+    /// Uses piecewise log-linear interpolation from research data.
+    pub fn for_midi_note(midi: u8) -> Self {
+        let freq = 440.0 * 2.0_f64.powf((midi as f64 - 69.0) / 12.0);
+
+        // B coefficient: piecewise exponential interpolation.
+        // Reference: Conklin 1996, Fletcher & Rossing 1998.
+        // A0(21): 0.00012, C4(60): 0.0012, C7(96): 0.04, C8(108): 0.10
+        let b = if midi <= 60 {
+            // Bass to mid: wound strings, B grows slowly
+            let t = (midi as f64 - 21.0) / (60.0 - 21.0);
+            0.00012 * (0.0012 / 0.00012_f64).powf(t)
+        } else {
+            // Mid to treble: plain strings, B grows faster
+            let t = (midi as f64 - 60.0) / (108.0 - 60.0);
+            0.0012 * (0.10 / 0.0012_f64).powf(t)
+        };
+        let b = b.clamp(1e-5, 0.2);
+
+        // Damping coefficients for the loss filter.
+        // g(f) = exp(-(b1 + b2*(2πf)²) / f0) per round trip.
+        //
+        // b1: frequency-independent (air/bearing losses).
+        //   Exponential curve calibrated to real piano T60 measurements:
+        //   A0 (MIDI 21): b1≈0.276 → T60≈25s
+        //   C4 (MIDI 60): b1≈0.987 → T60≈7s
+        //   C7 (MIDI 96): b1≈3.20  → T60≈2.2s
+        //   k = ln(0.987/0.276) / (60-21) ≈ 0.0327
+        //
+        // b2: frequency-dependent (internal friction).
+        //   Wound strings (bass) have more internal friction than plain (treble).
+        //   Reduced C4 endpoint from 9e-9 to 2e-9 so that harmonics up to the
+        //   8th decay at a rate much closer to the fundamental, giving natural
+        //   brightness rather than the original over-darkened tone.
+        //   A0 wound: 1e-7, C4 plain: 2e-9, C8 plain: 5e-11
+        let b1 = 0.276 * (0.0327 * (midi as f64 - 21.0)).exp();
+        let b2 = if midi <= 60 {
+            let t = (midi as f64 - 21.0) / (60.0 - 21.0);
+            1e-7 * (2e-9 / 1e-7_f64).powf(t)
+        } else {
+            let t = (midi as f64 - 60.0) / (108.0 - 60.0);
+            2e-9 * (5e-11 / 2e-9_f64).powf(t)
+        };
+
+        Self {
+            fundamental_hz: freq,
+            b_coefficient: b,
+            b1_damping: b1,
+            b2_damping: b2,
+        }
+    }
+
+    /// Create from explicit values.
+    pub fn new(fundamental_hz: f64, b_coefficient: f64, b1_damping: f64, b2_damping: f64) -> Self {
+        Self {
+            fundamental_hz,
+            b_coefficient,
+            b1_damping,
+            b2_damping,
+        }
+    }
+}
+
+/// A single DWGS stiff string.
+///
+/// Architecture:
+/// ```text
+///   Force injection
+///       │
+///   ┌───▼───────────────┐
+///   │  Upper delay line  │ ──→ bridge end
+///   └───────────────────┘         │
+///                            loss filter
+///                            dispersion
+///                                 │
+///   ┌───────────────────┐         │
+///   │  Lower delay line  │ ◀──────┘  (inverted reflection)
+///   └───────────────────┘
+/// ```
+///
+/// The two delay lines model waves traveling in opposite directions.
+/// At the bridge, the wave is filtered (loss + dispersion) and reflected
+/// with inversion.
+#[derive(Debug, Clone)]
+pub struct StiffString {
+    /// Upper rail (toward bridge).
+    upper: DelayLine,
+    /// Lower rail (from bridge, reflected).
+    lower: DelayLine,
+    /// Allpass chain for inharmonicity dispersion.
+    dispersion: AllpassChain,
+    /// Biquad loss filter (frequency-dependent damping).
+    loss: Biquad,
+    /// Lowpass at the nut end — models distributed string damping.
+    /// Two cascaded biquads for 4th-order (-24dB/oct) rolloff.
+    /// Critical for bass where the pulse is a tiny fraction of the delay.
+    nut_filter_1: Biquad,
+    nut_filter_2: Biquad,
+    /// Strike point index (for force injection).
+    strike_index: usize,
+    /// Total delay length.
+    delay_length: usize,
+    /// Parameters.
+    params: StringParams,
+}
+
+impl StiffString {
+    /// Create a new stiff string.
+    ///
+    /// - `params`: String parameters
+    /// - `sample_rate`: Sample rate in Hz
+    /// - `strike_ratio`: Hammer strike position (0.0-1.0, typically ~1/8)
+    pub fn new(params: StringParams, sample_rate: f64, strike_ratio: f64) -> Self {
+        // Total delay for fundamental: N = sr / f0
+        // Split between upper and lower rails. The dispersion chain and
+        // loss filter add some group delay, which is compensated by
+        // shortening the delay lines.
+        let total_delay = sample_rate / params.fundamental_hz;
+
+        // Build dispersion chain first to know its group delay contribution
+        let dispersion = AllpassChain::design_for_b(
+            params.b_coefficient,
+            params.fundamental_hz,
+            sample_rate,
+        );
+
+        // Compute actual group delay at the fundamental frequency
+        let dispersion_delay = dispersion.group_delay_at(params.fundamental_hz, sample_rate);
+
+        // Loss filter
+        let loss = Biquad::loss_filter(
+            params.b1_damping,
+            params.b2_damping,
+            params.fundamental_hz,
+            sample_rate,
+        );
+        // Each biquad adds ~1 sample of group delay at low frequencies
+        let filter_delay = 3.0; // loss + 2× nut filter
+
+        // Compensate total delay for filter delays
+        let net_delay = (total_delay - dispersion_delay - filter_delay).max(2.0);
+
+        // Split delay between upper and lower rails.
+        // Upper rail uses integer length; lower rail absorbs the fractional
+        // remainder of net_delay via a Thiran allpass, giving sub-sample
+        // pitch precision (especially audible above C5).
+        let half = (net_delay / 2.0).max(1.0);
+        let upper_len = half.floor() as usize;
+        // Fractional delay: net_delay - upper_len includes both integer and
+        // fractional parts. DelayLine::with_total_delay handles the split.
+        let lower_frac_delay = (net_delay - upper_len as f64).max(1.0);
+        let lower_int_len = lower_frac_delay.floor() as usize;
+
+        let delay_length = upper_len + lower_int_len;
+        let strike_index = ((strike_ratio * delay_length as f64).round() as usize)
+            .clamp(1, delay_length.saturating_sub(1).max(1));
+
+        // Nut-end lowpass (2 cascaded biquads = 4th order, -24dB/oct).
+        // Models distributed damping at the string termination.
+        // Because this filter is inside the feedback loop it is applied f0
+        // times per second, so even a small per-trip attenuation compounds
+        // quickly.  Higher nut_mult keeps the cutoff well above the audible
+        // harmonic series, letting the loss filter (b1/b2) control decay.
+        //
+        //   Bass (A0, 27 Hz):  10×f0 = 275 Hz  — allows 4th partial ≥10s
+        //   Mid  (C4, 262 Hz): 30×f0 = 7860 Hz — allows 8th partial ≥5s
+        //   Treble (≥400 Hz):  30×f0 (Nyquist-capped) — minimal filtering
+        let nut_mult = if params.fundamental_hz < 80.0 {
+            10.0
+        } else {
+            30.0
+        };
+        let nut_cutoff = (nut_mult * params.fundamental_hz).min(sample_rate * 0.45);
+        let nut_filter_1 = Biquad::lowpass(nut_cutoff, 0.707, sample_rate);
+        let nut_filter_2 = Biquad::lowpass(nut_cutoff, 0.707, sample_rate);
+
+        Self {
+            upper: DelayLine::new(upper_len),
+            lower: DelayLine::with_total_delay(lower_frac_delay),
+            dispersion,
+            loss,
+            nut_filter_1,
+            nut_filter_2,
+            strike_index,
+            delay_length,
+            params,
+        }
+    }
+
+    /// Inject force at the strike point and process one sample.
+    ///
+    /// `force`: Contact force from hammer (N). Converted to velocity
+    /// impulse using string impedance Z = sqrt(T * ρ).
+    ///
+    /// Returns: Bridge output (sum of upper rail at bridge end).
+    #[inline]
+    pub fn process_one(&mut self, force: f64) -> f64 {
+        // Read from both rails
+        let upper_out = self.upper.read();
+        let lower_out = self.lower.read_raw();
+
+        // Bridge junction: apply loss + dispersion, reflect with inversion
+        let bridge_in = upper_out;
+        let filtered = self.loss.process(bridge_in);
+        let dispersed = self.dispersion.process(filtered);
+        // Reflect with inversion at bridge (fixed end)
+        let reflected = -dispersed;
+
+        // Write reflected wave into lower rail
+        self.lower.write(reflected);
+
+        // Nut junction: reflection with inversion + distributed damping filter
+        let nut_in = lower_out;
+        let nut_filtered = self.nut_filter_2.process(self.nut_filter_1.process(nut_in));
+        let nut_reflected = -nut_filtered;
+
+        // Write into upper rail
+        self.upper.write(nut_reflected);
+
+        // Force injection at strike point (velocity impulse into both rails)
+        if force.abs() > 1e-15 {
+            // Convert force to velocity: Δv = F * dt / (2 * Z)
+            // For waveguide, inject F / (2 * Z) into each rail
+            // Simplified: use a normalized injection amplitude
+            // Z ≈ sqrt(T * ρ) for this string, but we use a generic scale
+            // that produces good results
+            let injection = force * 1e-5; // Empirical scale factor
+            self.upper.add_at(self.strike_index.min(self.upper.length() - 1), injection);
+            self.lower.add_at(
+                self.lower.length().saturating_sub(self.strike_index).max(0),
+                injection,
+            );
+        }
+
+        // Output: bridge force (upper rail at bridge)
+        upper_out
+    }
+
+    /// Read the string displacement at the strike point.
+    ///
+    /// Used by the hammer ODE to compute compression.
+    #[inline]
+    pub fn displacement_at_strike(&self) -> f64 {
+        // Sum of upper and lower rail at the strike point
+        let u = self.upper.read_at(self.strike_index.min(self.upper.length() - 1));
+        let l = self.lower.read_at(
+            self.lower.length().saturating_sub(self.strike_index).max(0),
+        );
+        u + l
+    }
+
+    /// Get the delay length.
+    pub fn delay_length(&self) -> usize {
+        self.delay_length
+    }
+
+    /// Get the strike index.
+    pub fn strike_index(&self) -> usize {
+        self.strike_index
+    }
+
+    /// Get parameters.
+    pub fn params(&self) -> &StringParams {
+        &self.params
+    }
+
+    /// Reset all state.
+    pub fn clear(&mut self) {
+        self.upper.clear();
+        self.lower.clear();
+        self.dispersion.reset();
+        self.loss.reset();
+        self.nut_filter_1.reset();
+        self.nut_filter_2.reset();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_string_creation_c4() {
+        let params = StringParams::for_midi_note(60); // C4
+        let string = StiffString::new(params, 44100.0, 0.125);
+        // C4 = 261.63 Hz, delay ≈ 44100/261.63 ≈ 168 samples
+        assert!(string.delay_length() > 100 && string.delay_length() < 250,
+            "delay_length = {}", string.delay_length());
+        assert!(string.strike_index() > 10 && string.strike_index() < 30,
+            "strike_index = {}", string.strike_index());
+    }
+
+    #[test]
+    fn test_string_decays() {
+        let params = StringParams::new(440.0, 0.002, 1.0, 1.5e-8);
+        let mut string = StiffString::new(params, 44100.0, 0.125);
+
+        // Inject a single impulse
+        string.process_one(100.0);
+
+        // Run for a while and check that output decays
+        let mut peak_early = 0.0_f64;
+        let mut peak_late = 0.0_f64;
+
+        for i in 0..44100 {
+            let out = string.process_one(0.0);
+            if i < 4410 {
+                peak_early = peak_early.max(out.abs());
+            }
+            if i >= 40000 {
+                peak_late = peak_late.max(out.abs());
+            }
+        }
+
+        assert!(
+            peak_early > peak_late * 2.0,
+            "string should decay: early={peak_early:.6}, late={peak_late:.6}"
+        );
+    }
+
+    #[test]
+    fn test_string_produces_output() {
+        let params = StringParams::for_midi_note(69); // A4
+        let mut string = StiffString::new(params, 44100.0, 0.125);
+
+        // Inject force and check for output
+        let mut has_output = false;
+        for i in 0..1000 {
+            let force = if i == 0 { 50.0 } else { 0.0 };
+            let out = string.process_one(force);
+            if out.abs() > 1e-8 {
+                has_output = true;
+            }
+        }
+
+        assert!(has_output, "string should produce output after force injection");
+    }
+
+    #[test]
+    fn test_string_clear() {
+        let params = StringParams::for_midi_note(60);
+        let mut string = StiffString::new(params, 44100.0, 0.125);
+        string.process_one(100.0);
+        for _ in 0..100 {
+            string.process_one(0.0);
+        }
+        string.clear();
+        // After clear, should be silent
+        let out = string.process_one(0.0);
+        assert!(out.abs() < 1e-15, "should be silent after clear");
+    }
+
+    #[test]
+    fn test_displacement_at_strike() {
+        let params = StringParams::for_midi_note(60);
+        let string = StiffString::new(params, 44100.0, 0.125);
+        // Initially zero
+        assert_eq!(string.displacement_at_strike(), 0.0);
+    }
+}

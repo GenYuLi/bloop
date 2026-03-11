@@ -192,6 +192,49 @@ fn builtin_signal_chain(inst: &InstrumentType) -> Option<SignalChain> {
                 label: "KS feedback",
             }],
         }),
+        InstrumentType::PhysPiano => Some(SignalChain {
+            title: "PhysPiano Signal Chain (bloop-phys)",
+            nodes: vec![
+                ChainNode::new("HammerClick", "rel*.flac sample (key click)"),
+                ChainNode::new("ActionNoise", "Damper thump (note_off only)"),
+                ChainNode::new("HammerODE", "Hertzian contact (Velocity Verlet)"),
+                ChainNode::new("DWGS String", "Delay + Thiran allpass + loss filter"),
+                ChainNode::new("CoupledStrings", "Scattering matrix (dual-decay)"),
+                ChainNode::new("Sympathetic", "12 pitch-class resonators (pedal)"),
+                ChainNode::new("Soundboard", "12-mode modal bank (Wogram/dipole)"),
+                ChainNode::new("BodyFilter", "7 kHz lowpass (cabinet warmth)"),
+                ChainNode::new("Output", "Gain"),
+            ],
+            feedback: vec![
+                FeedbackAnnotation {
+                    from_idx: 3,
+                    to_idx: 3,
+                    label: "waveguide loop",
+                },
+                FeedbackAnnotation {
+                    from_idx: 2,
+                    to_idx: 3,
+                    label: "hammer contact",
+                },
+                FeedbackAnnotation {
+                    from_idx: 5,
+                    to_idx: 5,
+                    label: "resonator KS loop",
+                },
+            ],
+        }),
+        InstrumentType::SalamanderPiano(_) => Some(SignalChain {
+            title: "Salamander Grand Piano Signal Chain",
+            nodes: vec![
+                ChainNode::new("FLAC Loader", "Lazy load + cache (note_on)"),
+                ChainNode::new("Pitch Shift", "Playback rate × 2^(semitones/12)"),
+                ChainNode::new("Resample", "48 kHz → output rate"),
+                ChainNode::new("VoiceMix", "Polyphonic voice sum (ADSR release)"),
+                ChainNode::new("HarmL", "Sympathetic resonance (sustain pedal −20 dB)"),
+                ChainNode::new("Output", "Gain"),
+            ],
+            feedback: vec![],
+        }),
         _ => None,
     }
 }

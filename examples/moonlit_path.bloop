@@ -1,0 +1,169 @@
+# 月夜指撥 (Moonlit Fingerpicking)
+#
+# Three acoustic guitars weave together in A minor:
+#   Track 1 (acoustic_guitar): Travis-pick fingerstyle arpeggio — harmonic foundation
+#   Track 2 (acoustic_guitar): A minor pentatonic melody — sings over the top
+#   Track 3 (ks_guitar):       Syncopated chord stabs — rhythmic drive
+#
+# Chord map:
+#   Intro/Verse: Am – G – F – C
+#   Chorus:      Am – Em – F – C
+#
+# A minor pentatonic: A  C  D  E  G
+
+@tempo 74
+@time 4/4
+
+# ══════════════════════════════════════════════
+# SECTION MAP (24 bars)
+#
+#   Intro  :  bars  1– 4   (arpeggio + melody enters softly)
+#   Verse  :  bars  5–12   (all three layers, full arrangement)
+#   Chorus :  bars 13–20   (higher melody, more driven rhythm)
+#   Outro  :  bars 21–24   (thinning out, resolves to Am)
+# ══════════════════════════════════════════════
+
+
+# ── Track 1: Fingerstyle arpeggio (modal acoustic guitar) ──
+#
+# Pattern: bass–mid–high–mid × 2 per bar (Travis-pick waterfall)
+# Thumb plays bass strings loud; fingers trace inner/upper strings softer.
+
+track arpeggio acoustic_guitar {
+    @volume 0.74
+    @pan -0.20
+    @param brightness 0.28
+    @param feedback 0.9998
+    @param pluck_pos 0.18
+    @param body_mix 0.55
+
+    # --- Intro (4 bars): Am  G  F  C ---
+    A2:e@0.80 E3:e@0.50 A3:e@0.56 E3:e@0.44 A2:e@0.72 C4:e@0.52 A3:e@0.46 E3:e@0.40 |
+    G2:e@0.80 D3:e@0.50 G3:e@0.56 D3:e@0.44 G2:e@0.72 B3:e@0.52 G3:e@0.46 D3:e@0.40 |
+    F2:e@0.80 C3:e@0.50 F3:e@0.56 C3:e@0.44 F2:e@0.72 A3:e@0.52 F3:e@0.46 C3:e@0.40 |
+    C3:e@0.80 G3:e@0.50 C4:e@0.56 G3:e@0.44 C3:e@0.72 E4:e@0.52 C4:e@0.46 G3:e@0.40 |
+
+    # --- Verse (8 bars): Am  G  F  C  ×2 ---
+    A2:e@0.88 E3:e@0.58 A3:e@0.64 E3:e@0.52 A2:e@0.80 C4:e@0.60 A3:e@0.54 E3:e@0.48 |
+    G2:e@0.88 D3:e@0.58 G3:e@0.64 D3:e@0.52 G2:e@0.80 B3:e@0.60 G3:e@0.54 D3:e@0.48 |
+    F2:e@0.88 C3:e@0.58 F3:e@0.64 C3:e@0.52 F2:e@0.80 A3:e@0.60 F3:e@0.54 C3:e@0.48 |
+    C3:e@0.88 G3:e@0.58 C4:e@0.64 G3:e@0.52 C3:e@0.80 E4:e@0.60 C4:e@0.54 G3:e@0.48 |
+    A2:e@0.88 E3:e@0.58 A3:e@0.64 E3:e@0.52 A2:e@0.80 C4:e@0.60 A3:e@0.54 E3:e@0.48 |
+    G2:e@0.88 D3:e@0.58 G3:e@0.64 D3:e@0.52 G2:e@0.80 B3:e@0.60 G3:e@0.54 D3:e@0.48 |
+    F2:e@0.88 C3:e@0.58 F3:e@0.64 C3:e@0.52 F2:e@0.80 A3:e@0.60 F3:e@0.54 C3:e@0.48 |
+    C3:e@0.88 G3:e@0.58 C4:e@0.64 G3:e@0.52 C3:e@0.80 E4:e@0.60 C4:e@0.54 G3:e@0.48 |
+
+    # --- Chorus (8 bars): Am  Em  F  C  ×2 ---
+    A2:e@0.92 E3:e@0.62 A3:e@0.68 E3:e@0.56 A2:e@0.84 C4:e@0.64 A3:e@0.58 E3:e@0.52 |
+    E2:e@0.92 B2:e@0.62 E3:e@0.68 B2:e@0.56 E2:e@0.84 G3:e@0.64 E3:e@0.58 B2:e@0.52 |
+    F2:e@0.92 C3:e@0.62 F3:e@0.68 C3:e@0.56 F2:e@0.84 A3:e@0.64 F3:e@0.58 C3:e@0.52 |
+    C3:e@0.92 G3:e@0.62 C4:e@0.68 G3:e@0.56 C3:e@0.84 E4:e@0.64 C4:e@0.58 G3:e@0.52 |
+    A2:e@0.92 E3:e@0.62 A3:e@0.68 E3:e@0.56 A2:e@0.84 C4:e@0.64 A3:e@0.58 E3:e@0.52 |
+    E2:e@0.92 B2:e@0.62 E3:e@0.68 B2:e@0.56 E2:e@0.84 G3:e@0.64 E3:e@0.58 B2:e@0.52 |
+    F2:e@0.92 C3:e@0.62 F3:e@0.68 C3:e@0.56 F2:e@0.84 A3:e@0.64 F3:e@0.58 C3:e@0.52 |
+    C3:e@0.92 G3:e@0.62 C4:e@0.68 G3:e@0.56 C3:e@0.84 E4:e@0.64 C4:e@0.58 G3:e@0.52 |
+
+    # --- Outro (4 bars): Am  G  F  Am ---
+    A2:e@0.84 E3:e@0.54 A3:e@0.60 E3:e@0.48 A2:e@0.76 C4:e@0.56 A3:e@0.50 E3:e@0.44 |
+    G2:e@0.84 D3:e@0.54 G3:e@0.60 D3:e@0.48 G2:e@0.76 B3:e@0.56 G3:e@0.50 D3:e@0.44 |
+    F2:e@0.84 C3:e@0.54 F3:e@0.58 C3:e@0.46 F2:e@0.74 A3:e@0.52 F3:e@0.46 C3:e@0.40 |
+    A2:e@0.82 E3:e@0.52 A3:e@0.56 E3:e@0.44 A2:e@0.68 _:e _:e _:e |
+}
+
+
+# ── Track 2: Pentatonic melody (modal acoustic guitar) ──
+#
+# A minor pentatonic (A C D E G) floats over the chord changes.
+# Intro: sparse and searching. Verse: conversational phrases.
+# Chorus: soars to A5/G5 territory. Outro: descends to rest.
+
+track melody acoustic_guitar {
+    @volume 0.68
+    @pan 0.15
+    @param brightness 0.45
+    @param feedback 0.9996
+    @param pluck_pos 0.12
+
+    # --- Intro (4 bars): sparse, atmosphere only ---
+    _:h E5:q D5:q |
+    _:q D5:q _:h |
+    C5:e D5:e E5:q _:h |
+    G5:q E5:q _:h |
+
+    # --- Verse 1 (4 bars): Am G F C ---
+    E5:e D5:e C5:q A4:e C5:e D5:q |
+    D5:q E5:e D5:e C5:q _:q |
+    C5:e D5:e E5:q G5:e E5:e D5:q |
+    E5:q G5:q A5:q G5:q |
+
+    # --- Verse 2 (4 bars): Am G F C — variation ---
+    A4:e C5:e D5:q E5:e D5:e C5:q |
+    D5:q _:q E5:q D5:q |
+    C5:h E5:e D5:e C5:q |
+    G5:q E5:q D5:h |
+
+    # --- Chorus 1 (4 bars): Am Em F C ---
+    E5:e G5:e A5:q G5:e E5:e D5:q |
+    G5:q E5:e D5:e C5:q _:q |
+    C5:e D5:e E5:q G5:e A5:e G5:q |
+    E5:h G5:q A5:q |
+
+    # --- Chorus 2 (4 bars): Am Em F C — higher intensity ---
+    A5:q G5:e E5:e D5:q E5:q |
+    G5:q E5:q D5:e C5:e _:q |
+    C5:e D5:e E5:e G5:e A5:q G5:q |
+    E5:q D5:q C5:h |
+
+    # --- Outro (4 bars): descending, peaceful ---
+    E5:q D5:q C5:h |
+    D5:q _:q C5:q _:q |
+    C5:h _:q A4:q |
+    A4:h _:h |
+}
+
+
+# ── Track 3: Rhythm chords (KS guitar — plucky attack) ──
+#
+# Syncopated chord stabs give rhythmic energy without crowding the melody.
+# Verse: down on 1, off-beat push on 2-and, down on 3.
+# Chorus: denser — every beat drives forward.
+
+track rhythm ks_guitar {
+    @volume 0.62
+    @pan 0.30
+    @param brightness 0.50
+    @param feedback 0.9994
+    @param body_mix 0.45
+
+    # --- Intro (4 bars): long chords, let arpeggio breathe ---
+    Am:w |
+    G:w |
+    F:w |
+    C:w |
+
+    # --- Verse (8 bars): syncopated quarters (1  2-and  3) ---
+    Am:q _:e Am:e Am:q _:q |
+    G:q _:e G:e G:q _:q |
+    F:q _:e F:e F:q _:q |
+    C:q _:e C:e C:q _:q |
+    Am:q _:e Am:e Am:q _:q |
+    G:q _:e G:e G:q _:q |
+    F:q _:e F:e F:q _:q |
+    C:q _:e C:e C:q _:q |
+
+    # --- Chorus (8 bars): driving eighth-feel push ---
+    Am:q Am:e _:e Am:q Am:q |
+    Em:q Em:e _:e Em:q Em:q |
+    F:q F:e _:e F:q F:q |
+    C:q C:e _:e C:q C:q |
+    Am:q Am:e _:e Am:q Am:q |
+    Em:q Em:e _:e Em:q Em:q |
+    F:q F:e _:e F:q F:q |
+    C:q _:e C:e C:h |
+
+    # --- Outro (4 bars): return to long chords, fade ---
+    Am:w |
+    G:w |
+    F:h C:h |
+    Am:w |
+}

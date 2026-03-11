@@ -45,6 +45,7 @@ Used inside a track block:
 | Directive | Example | Description |
 |-----------|---------|-------------|
 | `@volume` | `@volume 0.7` | Track volume (0.0-1.0) |
+| `@pan` | `@pan -0.3` | Stereo pan position (-1.0=left, 0.0=center, 1.0=right) |
 | `@transpose` | `@transpose +2` | Semitone offset (+/- integer) |
 | `@duration` | `@duration 8bars` | Set track length for ambient instruments |
 | `@default` | `@default q` | Default note duration for notes with no `:duration` |
@@ -208,27 +209,50 @@ Each symbol occupies one beat subdivision (determined by how many symbols per ba
 
 ## Instrument Names
 
-| DSL Name | Instrument |
-|----------|-----------|
-| `guitar` / `acoustic_guitar` | Acoustic Guitar (KS + ModalBank body) |
-| `piano` | Piano (Commuted Waveguide) |
-| `drums` | Drum Kit (Modal Synthesis) |
-| `synth` / `lead` | Synth Lead (Square wave) |
-| `bass` / `synth_bass` | Synth Bass (Saw wave) |
-| `pad` / `synth_pad` | Synth Pad (Saw + Chorus) |
-| `chiptune` / `chip` | 8-bit Chiptune (Square) |
-| `eguitar` / `electric_guitar` | Electric Guitar (KS + Distortion) |
-| `violin` / `strings` / `bowed` | Bowed String Ensemble |
-| `water` / `water_drop` | Water Drop (Minnaert) |
-| `rain` | Rain (Stochastic) |
-| `wind` / `breeze` | Wind (Turbulent Flow) |
-| `leaf` / `leaf_drop` | Raindrop on Leaf |
-| `grass` | Grass Wind |
-| `leaves` / `bush` | Leaves/Bush Wind |
-| `tree` / `big_tree` | Big Tree Wind |
-| `banyan` | Banyan Tree Wind (Aeolian Tones) |
-| `sampler(<path>)` | Sample-based playback from file |
-| `audio(<path>)` | Audio file playback |
+### String Instruments
+
+| DSL Name | Instrument | Params | Stereo |
+|----------|-----------|--------|--------|
+| `guitar` / `acoustic_guitar` | Acoustic Guitar — KS + ModalBank body, 6-voice | 12 | no |
+| `eguitar` / `electric_guitar` / `distortion_guitar` | Electric Guitar — RLC pickup + tube amp + ToneStack | 21 | no |
+| `bass_guitar` / `bass_gtr` | Bass Guitar — 4-string KS, finger/pick/slap/pop styles | 8 | no |
+| `piano` | Piano — Commuted waveguide, coupled strings, scattering matrix | 4 | no |
+| `violin` / `strings` / `bowed` | Bowed String Ensemble — Smith waveguide, 8-voice | 1 | no |
+
+### Electronic Instruments
+
+| DSL Name | Instrument | Params | Stereo |
+|----------|-----------|--------|--------|
+| `synth` / `lead` / `synth_lead` | Synth Lead — Dual-osc subtractive (square wave) | 7 | no |
+| `bass` / `synth_bass` | Synth Bass — Dual-osc subtractive (saw wave) | 7 | no |
+| `pad` / `synth_pad` | Synth Pad — 7-voice Supersaw unison, filter ADSR, LFO | 23 | **yes** |
+| `chiptune` / `chip` / `synth_chip` | 8-bit Chiptune — Pure square wave | 7 | no |
+
+### Percussion
+
+| DSL Name | Instrument | Params | Stereo |
+|----------|-----------|--------|--------|
+| `drums` | Drum Kit — Modal synthesis (kick/snare/hihat/cymbal) | 0 | no |
+
+### Nature Sounds
+
+| DSL Name | Instrument | Params | Stereo |
+|----------|-----------|--------|--------|
+| `water` / `water_drop` / `waterdrop` | Water Drop — Minnaert bubble resonance | 0 | no |
+| `rain` | Rain — Poisson-process drop ensemble | 0 | no |
+| `wind` / `breeze` | Wind — Turbulent flow noise | 0 | no |
+| `leaf` / `leaf_drop` / `leafdrop` | Raindrop on Leaf — Thin-plate modal | 1 | no |
+| `grass` | Grass Wind — High-frequency rustling | 0 | no |
+| `leaves` / `bush` | Leaves/Bush Wind — Mid-frequency flutter | 0 | no |
+| `tree` / `big_tree` / `bigtree` | Big Tree Wind — Low-frequency whoosh | 0 | no |
+| `banyan` / `banyan_tree` | Banyan Tree Wind — Aeolian tones | 0 | no |
+
+### Special
+
+| DSL Name | Instrument | Params | Stereo |
+|----------|-----------|--------|--------|
+| `sampler(<path>)` | Sample-based playback from file | — | no |
+| `audio(<path>)` | Audio file playback | — | no |
 
 ## Expressive Performance Techniques
 
@@ -328,14 +352,45 @@ arrange {
 ## Common @param Examples
 
 ```
-@param feedback 0.9998        # Guitar: string feedback coefficient
-@param brightness 0.25        # Guitar/Piano: tonal brightness (0=dark, 1=bright)
-@param output_gain 0.6        # Any: output volume
-@param body_mix 0.0           # Guitar: 0=electric, 1=acoustic
-@param pitch_bend +2.0        # Guitar: pitch shift in semitones (±12)
-@param vibrato_rate 5.0       # Guitar: vibrato LFO rate (Hz)
-@param vibrato_depth 25.0     # Guitar: vibrato depth (cents; 100c = 1 semitone)
-@param filter_cutoff 2000     # SynthLead: LP filter cutoff (Hz)
+# --- Acoustic Guitar ---
+@param body_type 1                # 0=classical (nylon), 1=dreadnought (steel)
+@param brightness 0.25            # tonal brightness (0=dark, 1=bright)
+@param feedback 0.9998            # string sustain (0.990-0.9999)
+@param pluck_pos 0.17             # pluck position (0.14=bright, 0.5=warm)
+@param dispersion_stages 4        # steel-string inharmonicity (0=nylon)
+@param body_mix 1.0               # body resonance mix (0=dry, 1=full)
+@param pitch_bend +2.0            # real-time pitch shift (±12 semitones)
+@param vibrato_rate 5.0           # vibrato LFO rate (Hz)
+@param vibrato_depth 25.0         # vibrato depth (cents; 100c = 1 semitone)
+
+# --- Electric Guitar ---
+@param amp_preset 2               # 0=Clean, 1=Crunch, 2=Overdrive, 3=HighGain
+@param drive 10.0                 # preamp distortion amount (1-20)
+@param bass 0.6                   # ToneStack bass EQ
+@param mid 0.7                    # ToneStack mid EQ
+@param treble 0.5                 # ToneStack treble EQ
+
+# --- Bass Guitar ---
+@param style 2                    # 0=Finger, 1=Pick, 2=Slap, 3=Pop
+
+# --- Piano ---
+@param hammer_hardness 0.7        # harder hammer = sharper attack (0-1)
+@param soundboard_mix 0.2         # soundboard resonance coupling (0-1)
+
+# --- Synth Lead / Bass / Chiptune ---
+@param detune_cents 15            # osc2 detune (0-50 cents)
+@param filter_cutoff 2000         # LP filter cutoff (100-12000 Hz)
+@param adsr_a 0.01                # attack time (s)
+@param adsr_r 0.3                 # release time (s)
+
+# --- Synth Pad ---
+@param preset 1                   # 0=Default, 1=Warm, 2=Bright, 3=Dark, 4=Strings
+@param stereo_width 0.8           # stereo spread (0=mono, 1=full)
+@param filter_cutoff 800          # base filter cutoff (Hz)
+@param filter_env_amount 3000     # filter ADSR sweep range (Hz)
+@param filt_a 0.8                 # filter attack (slow = evolving texture)
+@param chorus_mix 0.35            # chorus effect mix
+@param reverb_mix 0.25            # reverb effect mix
 ```
 
 ## Complete Example
@@ -345,19 +400,36 @@ arrange {
 @time 4/4
 
 track melody piano {
-  @param brightness 0.8
   @volume 0.7
+  @pan 0.1
+  @param brightness 0.8
+  @param hammer_hardness 0.6
   C4:e E4:e G4:e C5:e | E5:q. C5:e |
   D5:e C5:e B4:e G4:e | A4:h. _:q |
 }
 
 track harmony pad {
+  @volume 0.5
+  @pan 0.0
+  @param preset 1
+  @param stereo_width 0.8
   @param filter_cutoff 1500
   Cmaj:w | Cmaj:w |
   G7:w | Am7:w |
 }
 
+track rhythm acoustic_guitar {
+  @volume 0.6
+  @pan -0.3
+  @param body_type 1
+  @param brightness 0.5
+  @param dispersion_stages 3
+  Am:h Am:h | Am:h Am:h |
+  G:h G:h | Am:h Am:h |
+}
+
 track bass bass {
+  @pan 0.0
   @transpose -12
   C3:q _:e C3:e _:q C3:q | E3:q _:e E3:e _:q E3:q |
   G2:q _:e G2:e _:q G2:q | A2:q _:e A2:e _:q A2:q |

@@ -1,0 +1,418 @@
+{
+  "source": "D'Addario tension charts (EJ45, EJ46, EJ16, EJ17, EXL110), Fletcher & Rossing 1998 Ch.9, Caldersmith 1978, D'Addario String Tension Pro calculator",
+  "notes": {
+    "tension_formula": "T = UW * (2 * L * f)^2 / 386.4, where UW = unit weight (lb/in), L = scale length (in), f = frequency (Hz). D'Addario standard formula.",
+    "linear_density_from_tension": "mu = T / (2*L*f)^2 in SI units. Cross-checked against D'Addario published unit weights.",
+    "B_coefficient_formula": "B = pi^2 * E * d_core^4 / (64 * T * L^2). For wound strings, only the core diameter contributes to bending stiffness.",
+    "B_nylon_note": "Nylon E_modulus ~2-5 GPa (vs steel 200 GPa). Nylon string inharmonicity is negligible (B < 1e-5). This is why classical guitar has pure, bell-like partials.",
+    "scale_length": "Classical guitar: 650mm standard. Steel acoustic: 645mm (Gibson/Martin). Electric: 648mm (Fender 25.5in) or 629mm (Gibson 24.75in).",
+    "body_modes": "Body resonance parameters in research/notes/04_soundboard_body.md and modal.rs presets."
+  },
+  "classical_guitar": {
+    "scale_length_m": 0.650,
+    "string_set": "D'Addario EJ45 Pro-Arte Normal Tension",
+    "total_tension_lbs": 83.6,
+    "total_tension_n": 372,
+    "body_notes": "Body modes from Wright 1996 / Hill 2004 in research/notes/04_soundboard_body.md",
+    "strings": [
+      {
+        "string_number": 1,
+        "note": "E4",
+        "midi": 64,
+        "f1_hz": 329.63,
+        "diameter_mm": 0.711,
+        "diameter_in": 0.028,
+        "material": "clear_nylon",
+        "tension_n": 68.1,
+        "tension_lbs": 15.3,
+        "linear_density_kg_m": 0.000373,
+        "B_coefficient": 1e-6,
+        "B_note": "Nylon: negligible inharmonicity"
+      },
+      {
+        "string_number": 2,
+        "note": "B3",
+        "midi": 59,
+        "f1_hz": 246.94,
+        "diameter_mm": 0.818,
+        "diameter_in": 0.0322,
+        "material": "clear_nylon",
+        "tension_n": 51.6,
+        "tension_lbs": 11.6,
+        "linear_density_kg_m": 0.000487,
+        "B_coefficient": 1e-6
+      },
+      {
+        "string_number": 3,
+        "note": "G3",
+        "midi": 55,
+        "f1_hz": 196.0,
+        "diameter_mm": 1.024,
+        "diameter_in": 0.0403,
+        "material": "clear_nylon",
+        "tension_n": 53.8,
+        "tension_lbs": 12.1,
+        "linear_density_kg_m": 0.000832,
+        "B_coefficient": 2e-6
+      },
+      {
+        "string_number": 4,
+        "note": "D3",
+        "midi": 50,
+        "f1_hz": 146.83,
+        "diameter_mm": 0.740,
+        "diameter_in": 0.029,
+        "material": "nylon_wound_silver",
+        "core_material": "nylon_multifilament",
+        "core_diameter_mm": 0.40,
+        "tension_n": 69.4,
+        "tension_lbs": 15.6,
+        "linear_density_kg_m": 0.001916,
+        "B_coefficient": 5e-6,
+        "wound_note": "Silver-plated copper wound on nylon multifilament core"
+      },
+      {
+        "string_number": 5,
+        "note": "A2",
+        "midi": 45,
+        "f1_hz": 110.0,
+        "diameter_mm": 0.889,
+        "diameter_in": 0.035,
+        "material": "nylon_wound_silver",
+        "core_material": "nylon_multifilament",
+        "core_diameter_mm": 0.45,
+        "tension_n": 66.7,
+        "tension_lbs": 15.0,
+        "linear_density_kg_m": 0.003286,
+        "B_coefficient": 8e-6
+      },
+      {
+        "string_number": 6,
+        "note": "E2",
+        "midi": 40,
+        "f1_hz": 82.41,
+        "diameter_mm": 1.092,
+        "diameter_in": 0.043,
+        "material": "nylon_wound_silver",
+        "core_material": "nylon_multifilament",
+        "core_diameter_mm": 0.50,
+        "tension_n": 62.3,
+        "tension_lbs": 14.0,
+        "linear_density_kg_m": 0.005464,
+        "B_coefficient": 1.2e-5
+      }
+    ],
+    "hard_tension_variant": {
+      "string_set": "D'Addario EJ46 Pro-Arte Hard Tension",
+      "total_tension_lbs": 86.9,
+      "gauges_in": [0.0285, 0.0327, 0.0410, 0.030, 0.036, 0.044],
+      "individual_tension_lbs": [16.81, 12.61, 12.44, 16.20, 15.74, 14.80],
+      "note": "5-8% higher tension per string than EJ45. Slightly thicker trebles. Same construction."
+    }
+  },
+  "steel_string_acoustic": {
+    "scale_length_m": 0.645,
+    "string_sets": {
+      "light": {
+        "name": "D'Addario EJ16 Phosphor Bronze Light",
+        "gauges_in": [0.012, 0.016, 0.024, 0.032, 0.042, 0.053],
+        "total_tension_lbs": 128.4,
+        "total_tension_n": 571,
+        "construction_note": "Phosphor bronze wound on hexagonal high-carbon steel core. Plain 1st and 2nd strings.",
+        "strings": [
+          {
+            "string_number": 1,
+            "note": "E4",
+            "midi": 64,
+            "f1_hz": 329.63,
+            "diameter_mm": 0.305,
+            "diameter_in": 0.012,
+            "material": "plain_steel",
+            "tension_n": 103.9,
+            "tension_lbs": 23.36,
+            "linear_density_kg_m": 0.000574,
+            "B_coefficient": 1.5e-5,
+            "B_note": "B = pi^2 * 200e9 * (0.000305)^4 / (64 * 103.9 * 0.645^2) = 1.5e-5"
+          },
+          {
+            "string_number": 2,
+            "note": "B3",
+            "midi": 59,
+            "f1_hz": 246.94,
+            "diameter_mm": 0.406,
+            "diameter_in": 0.016,
+            "material": "plain_steel",
+            "tension_n": 93.0,
+            "tension_lbs": 20.9,
+            "linear_density_kg_m": 0.000907,
+            "B_coefficient": 4.3e-5
+          },
+          {
+            "string_number": 3,
+            "note": "G3",
+            "midi": 55,
+            "f1_hz": 196.0,
+            "diameter_mm": 0.610,
+            "diameter_in": 0.024,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.406,
+            "tension_n": 97.4,
+            "tension_lbs": 21.9,
+            "linear_density_kg_m": 0.001516,
+            "B_coefficient": 2.8e-5,
+            "B_note": "Wound string: B uses hex core diameter only"
+          },
+          {
+            "string_number": 4,
+            "note": "D3",
+            "midi": 50,
+            "f1_hz": 146.83,
+            "diameter_mm": 0.813,
+            "diameter_in": 0.032,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.457,
+            "tension_n": 108.5,
+            "tension_lbs": 24.4,
+            "linear_density_kg_m": 0.003010,
+            "B_coefficient": 3.1e-5
+          },
+          {
+            "string_number": 5,
+            "note": "A2",
+            "midi": 45,
+            "f1_hz": 110.0,
+            "diameter_mm": 1.067,
+            "diameter_in": 0.042,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.508,
+            "tension_n": 97.4,
+            "tension_lbs": 21.9,
+            "linear_density_kg_m": 0.004814,
+            "B_coefficient": 4.3e-5
+          },
+          {
+            "string_number": 6,
+            "note": "E2",
+            "midi": 40,
+            "f1_hz": 82.41,
+            "diameter_mm": 1.346,
+            "diameter_in": 0.053,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.559,
+            "tension_n": 71.2,
+            "tension_lbs": 16.0,
+            "linear_density_kg_m": 0.006271,
+            "B_coefficient": 7.2e-5
+          }
+        ]
+      },
+      "medium": {
+        "name": "D'Addario EJ17 Phosphor Bronze Medium",
+        "gauges_in": [0.013, 0.017, 0.026, 0.035, 0.045, 0.056],
+        "total_tension_lbs": 153.4,
+        "total_tension_n": 682,
+        "note": "~20% higher tension than light gauge. More volume and sustain, stiffer feel.",
+        "strings": [
+          {
+            "string_number": 1,
+            "note": "E4",
+            "midi": 64,
+            "f1_hz": 329.63,
+            "diameter_mm": 0.330,
+            "diameter_in": 0.013,
+            "material": "plain_steel",
+            "tension_n": 121.9,
+            "tension_lbs": 27.4,
+            "linear_density_kg_m": 0.000674
+          },
+          {
+            "string_number": 2,
+            "note": "B3",
+            "midi": 59,
+            "f1_hz": 246.94,
+            "diameter_mm": 0.432,
+            "diameter_in": 0.017,
+            "material": "plain_steel",
+            "tension_n": 105.0,
+            "tension_lbs": 23.6,
+            "linear_density_kg_m": 0.001023
+          },
+          {
+            "string_number": 3,
+            "note": "G3",
+            "midi": 55,
+            "f1_hz": 196.0,
+            "diameter_mm": 0.660,
+            "diameter_in": 0.026,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.432,
+            "tension_n": 116.5,
+            "tension_lbs": 26.2,
+            "linear_density_kg_m": 0.001815
+          },
+          {
+            "string_number": 4,
+            "note": "D3",
+            "midi": 50,
+            "f1_hz": 146.83,
+            "diameter_mm": 0.889,
+            "diameter_in": 0.035,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.483,
+            "tension_n": 127.2,
+            "tension_lbs": 28.6,
+            "linear_density_kg_m": 0.003531
+          },
+          {
+            "string_number": 5,
+            "note": "A2",
+            "midi": 45,
+            "f1_hz": 110.0,
+            "diameter_mm": 1.143,
+            "diameter_in": 0.045,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.533,
+            "tension_n": 113.0,
+            "tension_lbs": 25.4,
+            "linear_density_kg_m": 0.005585
+          },
+          {
+            "string_number": 6,
+            "note": "E2",
+            "midi": 40,
+            "f1_hz": 82.41,
+            "diameter_mm": 1.422,
+            "diameter_in": 0.056,
+            "material": "phosphor_bronze_wound",
+            "core_diameter_mm": 0.584,
+            "tension_n": 80.1,
+            "tension_lbs": 18.0,
+            "linear_density_kg_m": 0.007049
+          }
+        ]
+      }
+    }
+  },
+  "electric_guitar": {
+    "scale_length_m": 0.648,
+    "scale_length_note": "Fender 25.5in (648mm). Gibson 24.75in (629mm). Values computed for Fender scale.",
+    "string_set": "D'Addario EXL110 XL Nickel Wound Regular Light",
+    "gauges_in": [0.010, 0.013, 0.017, 0.026, 0.036, 0.046],
+    "total_tension_lbs": 102.5,
+    "total_tension_n": 456,
+    "construction_note": "Nickel-plated steel wound on hexagonal high-carbon steel core. Plain 1st, 2nd, and 3rd strings.",
+    "strings": [
+      {
+        "string_number": 1,
+        "note": "E4",
+        "midi": 64,
+        "f1_hz": 329.63,
+        "diameter_mm": 0.254,
+        "diameter_in": 0.010,
+        "material": "plain_steel",
+        "tension_n": 72.1,
+        "tension_lbs": 16.2,
+        "linear_density_kg_m": 0.000399,
+        "B_coefficient": 8.5e-6
+      },
+      {
+        "string_number": 2,
+        "note": "B3",
+        "midi": 59,
+        "f1_hz": 246.94,
+        "diameter_mm": 0.330,
+        "diameter_in": 0.013,
+        "material": "plain_steel",
+        "tension_n": 68.5,
+        "tension_lbs": 15.4,
+        "linear_density_kg_m": 0.000675,
+        "B_coefficient": 2.5e-5
+      },
+      {
+        "string_number": 3,
+        "note": "G3",
+        "midi": 55,
+        "f1_hz": 196.0,
+        "diameter_mm": 0.432,
+        "diameter_in": 0.017,
+        "material": "plain_steel",
+        "tension_n": 73.8,
+        "tension_lbs": 16.6,
+        "linear_density_kg_m": 0.001149,
+        "B_coefficient": 5.5e-5
+      },
+      {
+        "string_number": 4,
+        "note": "D3",
+        "midi": 50,
+        "f1_hz": 146.83,
+        "diameter_mm": 0.660,
+        "diameter_in": 0.026,
+        "material": "nickel_wound",
+        "core_diameter_mm": 0.381,
+        "tension_n": 81.8,
+        "tension_lbs": 18.4,
+        "linear_density_kg_m": 0.002271,
+        "B_coefficient": 2.5e-5,
+        "B_note": "Wound: uses hex steel core diameter 0.381mm"
+      },
+      {
+        "string_number": 5,
+        "note": "A2",
+        "midi": 45,
+        "f1_hz": 110.0,
+        "diameter_mm": 0.914,
+        "diameter_in": 0.036,
+        "material": "nickel_wound",
+        "core_diameter_mm": 0.457,
+        "tension_n": 84.5,
+        "tension_lbs": 19.0,
+        "linear_density_kg_m": 0.004178,
+        "B_coefficient": 3.8e-5
+      },
+      {
+        "string_number": 6,
+        "note": "E2",
+        "midi": 40,
+        "f1_hz": 82.41,
+        "diameter_mm": 1.168,
+        "diameter_in": 0.046,
+        "material": "nickel_wound",
+        "core_diameter_mm": 0.508,
+        "tension_n": 75.2,
+        "tension_lbs": 16.9,
+        "linear_density_kg_m": 0.006610,
+        "B_coefficient": 6.5e-5
+      }
+    ]
+  },
+  "comparison_with_bloop": {
+    "acoustic_guitar_rs_current_params": {
+      "pluck_pos": "0.14 (default) / 0.17 (classical preset)",
+      "feedback": 0.9997,
+      "damping": "OnePole with brightness-dependent coefficient: 0.02 + 0.06 * (1 - note/127)",
+      "dispersion": "0 stages (classical) / 4 stages with coeff=0.3 (steel-string)",
+      "body": "ModalBank classical_guitar (7 modes) or dreadnought (7 modes)"
+    },
+    "tension_comparison": {
+      "classical_total_n": "EJ45: 372N (Bloop does not model tension explicitly)",
+      "steel_light_total_n": "EJ16: 571N (~53% higher than classical)",
+      "electric_total_n": "EXL110: 456N (between classical and steel acoustic)",
+      "note": "Higher tension = brighter tone, faster transient, longer sustain. Bloop uses feedback coefficient instead of tension-derived damping."
+    },
+    "B_coefficient_comparison": {
+      "nylon_B": "~1e-6 (negligible, dispersion_stages=0 is correct)",
+      "steel_acoustic_B": "1.5e-5 to 7.2e-5 (moderate, 2-4 allpass stages appropriate)",
+      "electric_B": "8.5e-6 to 6.5e-5 (similar to acoustic, slightly less due to lighter gauge)",
+      "current_bloop": "steel-string preset uses 4 stages with coeff=0.3, which is reasonable",
+      "improvement": "Per-string B values could drive per-string dispersion coefficients"
+    },
+    "improvements_possible": [
+      "Per-string parameters: different linear density, B, and damping for each string (currently all 6 strings identical)",
+      "Tension-dependent pitch correction: higher inharmonicity in steel strings makes upper partials sharp",
+      "Material-specific damping: nylon has more internal damping than steel, but steel has more air damping",
+      "Gauge-dependent timbre: thicker strings have more low-frequency content relative to fundamental",
+      "Classical vs steel: 3 plain + 3 wound (classical) vs 2 plain + 4 wound (steel acoustic) affects attack character"
+    ]
+  }
+}

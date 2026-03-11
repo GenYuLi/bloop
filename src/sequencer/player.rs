@@ -430,11 +430,20 @@ fn apply_ramps(
 }
 
 /// Soft clipping using tanh-like function.
+///
+/// Linear up to 0.9 so that typical single-instrument peaks pass through
+/// undistorted.  Multi-instrument mixes that push above 0.9 are curved
+/// smoothly toward 1.0, preventing both digital clipping and the
+/// intermodulation distortion that a 0.5 threshold caused when several
+/// instruments sum together.
 #[inline]
 fn soft_clip(x: f32) -> f32 {
-    if x.abs() < 0.5 {
+    const THRESHOLD: f32 = 0.9;
+    if x.abs() < THRESHOLD {
         x
     } else {
-        x.signum() * (1.0 - (-2.0 * (x.abs() - 0.5)).exp()) * 0.5 + x.signum() * 0.5
+        let s = x.signum();
+        let excess = x.abs() - THRESHOLD;
+        s * (THRESHOLD + (1.0 - (-3.0 * excess).exp()) * (1.0 - THRESHOLD))
     }
 }

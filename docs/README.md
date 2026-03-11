@@ -22,10 +22,10 @@
 ## Synthesis Principles
 
 - [Overview](synthesis/overview.md) — Physical modelling vs sampling, DSP foundations
-- [Strings](synthesis/strings.md) — Guitar (Karplus-Strong), Piano (Commuted Waveguide), Bowed String
+- [Strings](synthesis/strings.md) — Acoustic Guitar, Piano (Commuted Waveguide), PhysPiano (Full Physical Model), SalamanderPiano (Multi-Sample), Bowed String, Electric Guitar, Bass Guitar
 - [Percussion](synthesis/percussion.md) — Drum Kit (Modal Synthesis)
 - [Nature](synthesis/nature.md) — Water Drop, Rain, Wind, Vegetation
-- [Electronic](synthesis/electronic.md) — Synth Lead, Electric Guitar
+- [Electronic](synthesis/electronic.md) — Synth Lead/Bass/Chiptune, Synth Pad, Electric Guitar
 - [Effects](synthesis/effects.md) — Distortion, Chorus, Delay, Reverb
 - [References](synthesis/references.md) — Academic citations and bibliography
 

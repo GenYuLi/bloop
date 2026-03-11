@@ -9,6 +9,10 @@ pub enum FilterType {
     /// Peaking/Bell EQ filter. Used in graphic and parametric EQs.
     /// The `q` parameter controls bandwidth; gain is set separately.
     Peaking,
+    /// High-shelf filter. Boosts/cuts all frequencies above the shelf
+    /// frequency. `gain_db` sets the shelf gain; `q` = 1/sqrt(2) gives a
+    /// maximally-flat (Butterworth) shelf transition.
+    HighShelf,
 }
 
 /// Second-order biquad filter (Direct Form I).
@@ -55,6 +59,30 @@ impl BiquadFilter {
             y2: 0.0,
         };
         f.set_params(cutoff, q, sample_rate);
+        f
+    }
+
+    /// Create a high-shelf filter.
+    ///
+    /// - `shelf_freq`: shelf midpoint frequency in Hz
+    /// - `gain_db`: shelf gain in dB (positive = boost, negative = cut)
+    /// - `sample_rate`: in Hz
+    pub fn new_highshelf(shelf_freq: f32, gain_db: f32, sample_rate: f32) -> Self {
+        let mut f = Self {
+            filter_type: FilterType::HighShelf,
+            gain_db,
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: 0.0,
+            x2: 0.0,
+            y1: 0.0,
+            y2: 0.0,
+        };
+        // Q = 1/sqrt(2) gives maximally flat (Butterworth) shelf
+        f.set_params(shelf_freq, 1.0 / 2.0f32.sqrt(), sample_rate);
         f
     }
 
@@ -133,6 +161,21 @@ impl BiquadFilter {
                 let a0 = 1.0 + alpha / a;
                 let a1 = -2.0 * cos_w0;
                 let a2 = 1.0 - alpha / a;
+                (b0, b1, b2, a0, a1, a2)
+            }
+            FilterType::HighShelf => {
+                // Audio EQ Cookbook high-shelf formula (Robert Bristow-Johnson)
+                // S = shelf slope = 1 (maximally flat transition)
+                let a = 10.0f32.powf(self.gain_db / 40.0); // sqrt of linear gain
+                let a_sqrt = a.sqrt();
+                // alpha for shelf: sin(w0)/2 * sqrt((A+1/A)*(1/S-1)+2) with S=1 → sqrt(2)
+                let alpha_s = sin_w0 / 2.0 * 2.0f32.sqrt();
+                let b0 = a * ((a + 1.0) + (a - 1.0) * cos_w0 + 2.0 * a_sqrt * alpha_s);
+                let b1 = -2.0 * a * ((a - 1.0) + (a + 1.0) * cos_w0);
+                let b2 = a * ((a + 1.0) + (a - 1.0) * cos_w0 - 2.0 * a_sqrt * alpha_s);
+                let a0 = (a + 1.0) - (a - 1.0) * cos_w0 + 2.0 * a_sqrt * alpha_s;
+                let a1 = 2.0 * ((a - 1.0) - (a + 1.0) * cos_w0);
+                let a2 = (a + 1.0) - (a - 1.0) * cos_w0 - 2.0 * a_sqrt * alpha_s;
                 (b0, b1, b2, a0, a1, a2)
             }
         };

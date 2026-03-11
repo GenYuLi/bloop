@@ -24,7 +24,7 @@
 ## 合成原理
 
 - [概覽](./synthesis/overview.md) — 物理建模 vs 取樣、DSP 基礎
-- [弦樂器](./synthesis/strings.md) — 吉他（Karplus-Strong）、鋼琴（Commuted Waveguide）、弓弦
+- [弦樂器](./synthesis/strings.md) — 吉他（Karplus-Strong）、鋼琴（Commuted Waveguide）、PhysPiano（全物理模型）、SalamanderPiano（多重採樣）、弓弦
 - [打擊樂器](./synthesis/percussion.md) — 鼓組（模態合成）
 - [自然音效](./synthesis/nature.md) — 水滴、雨聲、風聲、植被
 - [電子音色](./synthesis/electronic.md) — 合成器 Lead、電吉他

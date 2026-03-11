@@ -7,6 +7,10 @@ default-run = "bloop"
 [[bin]]
 name = "meterial_impulse"
 
+[[bin]]
+name = "audio_segment"
+path = "tools/audio_segment.rs"
+
 [dependencies]
 rayon = "1.11"
 cpal = "0.15"
@@ -19,3 +23,4 @@ mp3lame-encoder = "0.2"
 rand = "0.8"
 symphonia = { version = "0.5", features = ["mp3", "isomp4", "aac", "flac", "wav", "pcm"] }
 rustfft = "6.2"
+phys-piano = { path = "bloop-phys/crates/phys-piano" }

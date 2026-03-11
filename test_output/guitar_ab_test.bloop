@@ -1,0 +1,31 @@
+@tempo 90
+@time 4/4
+
+# A: Classical guitar (nylon, no dispersion, warm)
+track classical acoustic_guitar {
+  @volume 0.7
+  @pan -0.3
+  @param body_type 0
+  @param brightness 0.35
+  @param dispersion_stages 0
+  @param pick_width 8
+  @param pluck_pos 0.17
+  E3:q G3:q A3:q B3:q | C4:q D4:q E4:h |
+  Am:q Em:q | C4:q _:q G3:h |
+}
+
+# B: Steel-string dreadnought (bright, inharmonicity)
+track steel acoustic_guitar {
+  @volume 0.7
+  @pan 0.3
+  @param body_type 1
+  @param brightness 0.6
+  @param dispersion_stages 4
+  @param dispersion_coeff 0.3
+  @param pick_width 2
+  @param pluck_pos 0.14
+  @param sympathetic_mix 0.2
+  _:w | _:w | _:w | _:w |
+  E3:q G3:q A3:q B3:q | C4:q D4:q E4:h |
+  Am:q Em:q | C4:q _:q G3:h |
+}

@@ -47,6 +47,7 @@ track <名稱> <樂器> {
 | 指令 | 範例 | 說明 |
 |------|------|------|
 | `@volume` | `@volume 0.7` | 音軌音量（0.0-1.0） |
+| `@pan` | `@pan -0.3` | 立體聲定位（-1.0=左, 0.0=中, 1.0=右） |
 | `@transpose` | `@transpose +2` | 半音偏移（+/- 整數） |
 | `@duration` | `@duration 8bars` | 設定音軌長度（適用於環境音樂器） |
 | `@default` | `@default q` | 設定後續無 `:時值` 音符的預設時值 |
@@ -207,27 +208,50 @@ G7:q        # G 屬七和弦
 
 ## 樂器名稱
 
-| DSL 名稱 | 樂器 |
-|----------|------|
-| `guitar` / `acoustic_guitar` | 木吉他（KS + ModalBank 琴體） |
-| `piano` | 鋼琴（Commuted Waveguide） |
-| `drums` | 鼓組（Modal Synthesis） |
-| `synth` / `lead` | 合成器主音（方波） |
-| `bass` / `synth_bass` | 合成器低音（鋸齒波） |
-| `pad` / `synth_pad` | 合成器鋪底音（鋸齒波 + 合唱效果） |
-| `chiptune` / `chip` | 8-bit 晶片音樂（方波） |
-| `eguitar` / `electric_guitar` | 電吉他（KS + 失真效果） |
-| `violin` / `strings` / `bowed` | 弓弦樂合奏 |
-| `water` / `water_drop` | 水滴（Minnaert） |
-| `rain` | 雨聲（隨機分佈） |
-| `wind` / `breeze` | 風聲（湍流模型） |
-| `leaf` / `leaf_drop` | 雨滴落葉 |
-| `grass` | 草地風聲 |
-| `leaves` / `bush` | 樹葉/灌木風聲 |
-| `tree` / `big_tree` | 大樹風聲 |
-| `banyan` | 榕樹風聲（Aeolian Tones） |
-| `sampler(<path>)` | 基於取樣的檔案播放 |
-| `audio(<path>)` | 音訊檔案播放 |
+### 弦樂器
+
+| DSL 名稱 | 樂器 | 參數數 | 立體聲 |
+|----------|------|--------|--------|
+| `guitar` / `acoustic_guitar` | 木吉他 — KS + ModalBank 琴體，6 聲部 | 12 | 否 |
+| `eguitar` / `electric_guitar` / `distortion_guitar` | 電吉他 — RLC 拾音器 + 真空管擴大機 + ToneStack | 21 | 否 |
+| `bass_guitar` / `bass_gtr` | 貝斯吉他 — 4 弦 KS，手指/撥片/拍弦/勾弦風格 | 8 | 否 |
+| `piano` | 鋼琴 — 交換波導，耦合弦，散射矩陣 | 4 | 否 |
+| `violin` / `strings` / `bowed` | 弓弦樂合奏 — Smith 波導，8 聲部 | 1 | 否 |
+
+### 電子樂器
+
+| DSL 名稱 | 樂器 | 參數數 | 立體聲 |
+|----------|------|--------|--------|
+| `synth` / `lead` / `synth_lead` | 合成器主音 — 雙振盪器減法合成（方波） | 7 | 否 |
+| `bass` / `synth_bass` | 合成器低音 — 雙振盪器減法合成（鋸齒波） | 7 | 否 |
+| `pad` / `synth_pad` | 合成器鋪底 — 7 聲 Supersaw 齊奏，濾波器 ADSR，LFO | 23 | **是** |
+| `chiptune` / `chip` / `synth_chip` | 8-bit 晶片音 — 純方波 | 7 | 否 |
+
+### 打擊樂
+
+| DSL 名稱 | 樂器 | 參數數 | 立體聲 |
+|----------|------|--------|--------|
+| `drums` | 鼓組 — 模態合成（大鼓/小鼓/踩鈸/碎音鈸） | 0 | 否 |
+
+### 自然音景
+
+| DSL 名稱 | 樂器 | 參數數 | 立體聲 |
+|----------|------|--------|--------|
+| `water` / `water_drop` / `waterdrop` | 水滴 — Minnaert 氣泡共振 | 0 | 否 |
+| `rain` | 雨聲 — 泊松過程水滴集合 | 0 | 否 |
+| `wind` / `breeze` | 風聲 — 湍流噪音模型 | 0 | 否 |
+| `leaf` / `leaf_drop` / `leafdrop` | 雨滴落葉 — 薄板模態合成 | 1 | 否 |
+| `grass` | 草地風聲 — 高頻沙沙聲 | 0 | 否 |
+| `leaves` / `bush` | 樹葉/灌木風聲 — 中頻顫動 | 0 | 否 |
+| `tree` / `big_tree` / `bigtree` | 大樹風聲 — 低頻呼嘯 | 0 | 否 |
+| `banyan` / `banyan_tree` | 榕樹風聲 — 風鳴音（Aeolian Tones） | 0 | 否 |
+
+### 特殊
+
+| DSL 名稱 | 樂器 | 參數數 | 立體聲 |
+|----------|------|--------|--------|
+| `sampler(<path>)` | 基於取樣的檔案播放 | — | 否 |
+| `audio(<path>)` | 音訊檔案播放 | — | 否 |
 
 ## 表演技巧（Phase 2 新功能）
 
@@ -317,14 +341,45 @@ arrange {
 ## 常用 @param 範例
 
 ```
-@param feedback 0.9998        # 吉他：弦振動回授係數
-@param brightness 0.25        # 吉他/鋼琴：音色明亮度（0=暗沉溫暖，1=明亮）
-@param output_gain 0.6        # 任何樂器：輸出音量
-@param body_mix 0.0           # 吉他：0=電吉他，1=木吉他
-@param pitch_bend +2.0        # 吉他：音高偏移（半音，±12）
-@param vibrato_rate 5.0       # 吉他：顫音 LFO 頻率（Hz）
-@param vibrato_depth 25.0     # 吉他：顫音深度（音分；100 音分 = 1 半音）
-@param filter_cutoff 2000     # 合成器主音：低通濾波器截止頻率（Hz）
+# --- 木吉他 ---
+@param body_type 1                # 0=古典（尼龍弦）, 1=民謠（鋼弦 Dreadnought）
+@param brightness 0.25            # 音色亮度（0=暗沉, 1=明亮）
+@param feedback 0.9998            # 弦延音（0.990-0.9999）
+@param pluck_pos 0.17             # 撥弦位置（0.14=明亮, 0.5=溫暖）
+@param dispersion_stages 4        # 鋼弦非諧性（0=尼龍弦）
+@param body_mix 1.0               # 琴體共鳴混合（0=乾, 1=完整）
+@param pitch_bend +2.0            # 即時音高偏移（±12 半音）
+@param vibrato_rate 5.0           # 顫音 LFO 頻率（Hz）
+@param vibrato_depth 25.0         # 顫音深度（音分；100 音分 = 1 半音）
+
+# --- 電吉他 ---
+@param amp_preset 2               # 0=Clean, 1=Crunch, 2=Overdrive, 3=HighGain
+@param drive 10.0                 # 前級失真量（1-20）
+@param bass 0.6                   # ToneStack 低頻 EQ
+@param mid 0.7                    # ToneStack 中頻 EQ
+@param treble 0.5                 # ToneStack 高頻 EQ
+
+# --- 貝斯吉他 ---
+@param style 2                    # 0=手指, 1=撥片, 2=拍弦, 3=勾弦
+
+# --- 鋼琴 ---
+@param hammer_hardness 0.7        # 較硬琴槌 = 較尖銳起音（0-1）
+@param soundboard_mix 0.2         # 響板共鳴耦合（0-1）
+
+# --- 合成器主音 / 低音 / 晶片音 ---
+@param detune_cents 15            # osc2 失諧（0-50 音分）
+@param filter_cutoff 2000         # 低通截止頻率（100-12000 Hz）
+@param adsr_a 0.01                # 起音時間（秒）
+@param adsr_r 0.3                 # 釋音時間（秒）
+
+# --- 合成器鋪底（Pad） ---
+@param preset 1                   # 0=預設, 1=溫暖, 2=明亮, 3=暗沉, 4=弦樂
+@param stereo_width 0.8           # 立體聲展開（0=單聲道, 1=完全展開）
+@param filter_cutoff 800          # 基礎濾波器截止（Hz）
+@param filter_env_amount 3000     # 濾波器 ADSR 掃頻範圍（Hz）
+@param filt_a 0.8                 # 濾波器起音（慢 = 演變質感）
+@param chorus_mix 0.35            # 合唱效果混合
+@param reverb_mix 0.25            # 混響效果混合
 ```
 
 ## 完整範例
@@ -334,19 +389,36 @@ arrange {
 @time 4/4
 
 track melody piano {
-  @param brightness 0.8
   @volume 0.7
+  @pan 0.1
+  @param brightness 0.8
+  @param hammer_hardness 0.6
   C4:e E4:e G4:e C5:e | E5:q. C5:e |
   D5:e C5:e B4:e G4:e | A4:h. _:q |
 }
 
 track harmony pad {
+  @volume 0.5
+  @pan 0.0
+  @param preset 1
+  @param stereo_width 0.8
   @param filter_cutoff 1500
   Cmaj:w | Cmaj:w |
   G7:w | Am7:w |
 }
 
+track rhythm acoustic_guitar {
+  @volume 0.6
+  @pan -0.3
+  @param body_type 1
+  @param brightness 0.5
+  @param dispersion_stages 3
+  Am:h Am:h | Am:h Am:h |
+  G:h G:h | Am:h Am:h |
+}
+
 track bass bass {
+  @pan 0.0
   @transpose -12
   C3:q _:e C3:e _:q C3:q | E3:q _:e E3:e _:q E3:q |
   G2:q _:e G2:e _:q G2:q | A2:q _:e A2:e _:q A2:q |

@@ -1,0 +1,8 @@
+target/
+sample_piano/
+sample_mp3/
+test_output/*.wav
+test_output/*.mp3
+*.wav
+*.mp3
+*.flac

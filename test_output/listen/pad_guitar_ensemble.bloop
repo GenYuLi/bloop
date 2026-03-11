@@ -1,0 +1,60 @@
+@tempo 85
+@time 4/4
+
+# Pad: warm sustained chords (stereo, centered)
+track pad synth_pad {
+  @volume 0.5
+  @pan 0.0
+  @param preset 1
+  @param stereo_width 0.8
+  @param filter_cutoff 2500
+  @param filt_a 0.8
+  @param filt_s 0.6
+  Am:w | F:w | C:w | G:w |
+  Am:w | F:w | C:h G:h | Am:w |
+}
+
+# Classical guitar: fingerpicked arpeggios (left)
+track classical acoustic_guitar {
+  @volume 0.65
+  @pan -0.4
+  @param body_type 0
+  @param brightness 0.35
+  @param pick_width 8
+  @param pluck_pos 0.17
+  A3:e C4:e E4:e A4:e C4:e E4:e A3:e C4:e |
+  F3:e A3:e C4:e F4:e A3:e C4:e F3:e A3:e |
+  C3:e E3:e G3:e C4:e E3:e G3:e C3:e E3:e |
+  G3:e B3:e D4:e G4:e B3:e D4:e G3:e B3:e |
+  A3:e C4:e E4:e A4:e C4:e E4:e A3:e C4:e |
+  F3:e A3:e C4:e F4:e A3:e C4:e F3:e A3:e |
+  C3:e E3:e G3:e C4:e G3:e B3:e D4:e G4:e |
+  A3:e C4:e E4:e A4:e E4:e C4:e A3:e E3:e |
+}
+
+# Steel-string guitar: strummed chords (right)
+track steel acoustic_guitar {
+  @volume 0.55
+  @pan 0.4
+  @param body_type 1
+  @param brightness 0.55
+  @param dispersion_stages 4
+  @param dispersion_coeff 0.25
+  @param pick_width 3
+  @param pluck_pos 0.13
+  Am:h Am:h | F:h F:h | C:h C:h | G:h G:h |
+  Am:h Am:h | F:h F:h | C:h G:h | Am:w |
+}
+
+# Second steel-string: higher voicing chords (slight right)
+track steel2 acoustic_guitar {
+  @volume 0.4
+  @pan 0.2
+  @param body_type 1
+  @param brightness 0.45
+  @param dispersion_stages 3
+  @param pick_width 5
+  @param pluck_pos 0.15
+  _:h Am:h | _:h F:h | _:h C:h | _:h G:h |
+  _:h Am:h | _:h F:h | C:q _:q G:h | Am:w |
+}

@@ -1,0 +1,9 @@
+@tempo 80
+@time 4/4
+
+track melody phys_piano {
+  C4:h  E4:q  G4:q  |
+  C4:h  G4:q  E4:q  |
+  A3:h  C4:q  E4:q  |
+  G3:w              |
+}

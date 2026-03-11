@@ -1,0 +1,36 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/phys-core",
+    "crates/phys-measure",
+    "crates/phys-piano",
+    "crates/phys-export",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/user/bloop"
+
+# Shared dependencies — pin versions across workspace
+[workspace.dependencies]
+# Math & DSP
+num-traits = "0.2"
+num-complex = "0.4"
+rustfft = "6.2"
+realfft = "3.4"
+
+# Audio I/O
+hound = "3.5"
+
+# Serialization (parameter tables)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Testing & Benchmarking
+approx = "0.5"
+criterion = { version = "0.5", features = ["html_reports"] }
+
+# Profiling
+rand = "0.8"
