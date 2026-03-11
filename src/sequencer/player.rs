@@ -6,6 +6,7 @@ use crate::sequencer::song::Song;
 use crate::sequencer::track::InstrumentType;
 use crate::synth::drums::DrumKit;
 use crate::synth::acoustic_guitar::AcousticGuitar;
+use crate::synth::ks_guitar::KsGuitar;
 use crate::synth::instrument::Instrument;
 use crate::synth::piano::Piano;
 use crate::synth::nature::leaf_drop::LeafDrop;
@@ -16,6 +17,8 @@ use crate::synth::sampler::Sampler;
 use crate::synth::bowed_string::BowedStringEnsemble;
 use crate::synth::bass_guitar::BassGuitar;
 use crate::synth::electric_guitar::ElectricGuitar;
+use crate::synth::phys_piano_instrument::PhysPianoInstrument;
+use crate::synth::salamander_piano::SalamanderPiano;
 use crate::synth::synth_lead::SynthLead;
 use crate::synth::synth_pad::SynthPad;
 use crate::synth::water_drop::WaterDrop;
@@ -62,9 +65,14 @@ pub fn create_instrument(
         InstrumentType::SynthBass => Box::new(SynthLead::bass(sample_rate)),
         InstrumentType::SynthPad => Box::new(SynthPad::new(sample_rate)),
         InstrumentType::SynthChip => Box::new(SynthLead::chiptune(sample_rate)),
+        InstrumentType::KsGuitar => Box::new(KsGuitar::new(sample_rate)),
         InstrumentType::ElectricGuitar => Box::new(ElectricGuitar::new(sample_rate)),
         InstrumentType::BassGuitar => Box::new(BassGuitar::new(sample_rate)),
         InstrumentType::Violin => Box::new(BowedStringEnsemble::new(sample_rate)),
+        InstrumentType::PhysPiano => Box::new(PhysPianoInstrument::new(sample_rate)),
+        InstrumentType::SalamanderPiano(path) => {
+            Box::new(SalamanderPiano::new(path, sample_rate))
+        }
         InstrumentType::AudioFile(path) => {
             match import::load_audio_file(path) {
                 Ok(audio_data) => {

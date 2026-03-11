@@ -36,6 +36,8 @@ pub enum InstrumentType {
     SynthPad,
     /// 8-bit chiptune synthesizer.
     SynthChip,
+    /// Karplus-Strong acoustic guitar (EKS loop filter + dispersion + ModalBank body).
+    KsGuitar,
     /// Electric guitar (Karplus-Strong + pickup + distortion).
     ElectricGuitar,
     /// Physical-modeled bass guitar (4-string KS + body resonance).
@@ -44,6 +46,10 @@ pub enum InstrumentType {
     Violin,
     /// A user-defined modular DSP graph instrument.
     Graph(GraphDefinition),
+    /// Physical-model piano (bloop-phys: hammer ODE + DWGS + modal soundboard).
+    PhysPiano,
+    /// Salamander Grand Piano V3 multi-sampled piano. Holds path to Samples/ dir.
+    SalamanderPiano(String),
 }
 
 impl InstrumentType {
@@ -67,8 +73,15 @@ impl InstrumentType {
             "electric_guitar" | "eguitar" | "distortion_guitar" => {
                 Some(InstrumentType::ElectricGuitar)
             }
+            "ks_guitar" | "guitar_ks" | "karplus_guitar" => Some(InstrumentType::KsGuitar),
             "bass_guitar" | "bass_gtr" => Some(InstrumentType::BassGuitar),
             "violin" | "strings" | "bowed" => Some(InstrumentType::Violin),
+            "phys_piano" | "physpiano" | "piano_phys" => Some(InstrumentType::PhysPiano),
+            "salamander_piano" | "salamander" | "sala_piano" => Some(
+                InstrumentType::SalamanderPiano(
+                    "bloop-phys/sample_piano/SalamanderGrandPiano/Samples".to_string(),
+                ),
+            ),
             _ => None,
         }
     }

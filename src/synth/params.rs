@@ -29,6 +29,9 @@ pub fn default_params(inst_type: &InstrumentType) -> Vec<ParamDescriptor> {
         InstrumentType::Guitar | InstrumentType::AcousticGuitar => {
             Some(Box::new(AcousticGuitar::new(PARAM_QUERY_RATE)))
         }
+        InstrumentType::KsGuitar => {
+            Some(Box::new(crate::synth::ks_guitar::KsGuitar::new(PARAM_QUERY_RATE)))
+        }
         InstrumentType::Piano => Some(Box::new(Piano::new(PARAM_QUERY_RATE))),
         InstrumentType::Drums => Some(Box::new(DrumKit::new(PARAM_QUERY_RATE))),
         InstrumentType::WaterDrop => Some(Box::new(WaterDrop::new(PARAM_QUERY_RATE))),
@@ -43,6 +46,14 @@ pub fn default_params(inst_type: &InstrumentType) -> Vec<ParamDescriptor> {
         InstrumentType::BassGuitar => Some(Box::new(BassGuitar::new(PARAM_QUERY_RATE))),
         InstrumentType::Violin => {
             Some(Box::new(BowedStringEnsemble::new(PARAM_QUERY_RATE)))
+        }
+        InstrumentType::PhysPiano => {
+            use crate::synth::phys_piano_instrument::PhysPianoInstrument;
+            Some(Box::new(PhysPianoInstrument::new(PARAM_QUERY_RATE)))
+        }
+        InstrumentType::SalamanderPiano(path) => {
+            use crate::synth::salamander_piano::SalamanderPiano;
+            Some(Box::new(SalamanderPiano::new(path, PARAM_QUERY_RATE)))
         }
         // Resource-dependent: cannot instantiate without external files
         InstrumentType::Sampler(_) | InstrumentType::AudioFile(_) => None,

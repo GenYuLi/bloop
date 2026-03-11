@@ -36,24 +36,42 @@ impl ModalBank {
         });
     }
 
-    /// Classical guitar body based on Wright 1996 / Hill 2004 measured data.
-    /// Higher Q values than previous version — validated in prototype 04.
+    /// Classical guitar body based on Wright 1996 / Hill 2004 / Caldersmith 1995.
+    /// 13-mode model covering the full body response including upper resonances
+    /// that give classical guitars their characteristic warmth and presence.
     pub fn classical_guitar(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
-        // Helmholtz air resonance (A0): deep body thump
-        bank.add_mode(95.0, 12.0, 1.0);
-        // Top plate T(1,1)₁: primary "wood warmth" resonance
-        bank.add_mode(195.0, 25.0, 0.8);
-        // Top plate T(1,1)₂: coupled air-plate mode
-        bank.add_mode(230.0, 20.0, 0.5);
+        // Helmholtz air resonance (A0): air pulsing through soundhole — deep chest resonance
+        bank.add_mode(95.0, 12.0, 1.2);
+        // Top plate T(1,1)₁: lowest plate bending mode, coupled with Helmholtz (Wright 1996).
+        // Measured 103–108 Hz on 10 classical guitars; Q ≈ 18–22. This is the single most
+        // important resonance for bass-string warmth — A2 (110 Hz) is only 0.85 st above.
+        bank.add_mode(105.0, 18.0, 0.40);
+        // Top plate T(1,1)₂: upper peak of the air-plate coupled doublet
+        bank.add_mode(195.0, 25.0, 1.0);
+        // Third coupled mode (back plate + air secondary peak)
+        bank.add_mode(230.0, 20.0, 0.6);
         // T(2,1): cross-grain bending
-        bank.add_mode(350.0, 18.0, 0.4);
+        bank.add_mode(350.0, 18.0, 0.45);
         // T(1,2): lengthwise second mode
-        bank.add_mode(440.0, 12.0, 0.3);
+        bank.add_mode(440.0, 12.0, 0.35);
         // T(3,1): higher cross-grain mode
-        bank.add_mode(550.0, 15.0, 0.2);
-        // T(2,2): upper body brightness
-        bank.add_mode(700.0, 10.0, 0.15);
+        bank.add_mode(550.0, 15.0, 0.20);
+        // T(2,2): upper body — bridge between body warmth and string brightness.
+        // Gain reduced (was 0.18): at Q=10, this mode bleeds significantly into
+        // H3 of C4 (785 Hz) and similar positions, over-amplifying upper harmonics.
+        bank.add_mode(700.0, 10.0, 0.06);
+        // T(3,2): upper plate resonance.
+        // Gain reduced (was 0.12): same reason — bleeds into 700–1000 Hz harmonic range.
+        bank.add_mode(900.0, 8.0, 0.03);
+        // T(4,1): nasal quality, contributes to "guitar" character
+        bank.add_mode(1100.0, 6.0, 0.015);
+        // T(3,3): bridge/saddle resonance
+        bank.add_mode(1350.0, 5.0, 0.008);
+        // T(4,2): high body mode — subtle air/brightness
+        bank.add_mode(1650.0, 4.0, 0.005);
+        // T(5,1): highest significant body mode
+        bank.add_mode(2100.0, 3.0, 0.003);
         bank
     }
 
@@ -81,22 +99,33 @@ impl ModalBank {
 
     /// Dreadnought steel-string body based on literature measurements.
     /// Larger body → deeper Helmholtz, stronger low-mid resonance.
+    /// 12-mode model with more low-end energy and upper presence for steel strings.
     pub fn dreadnought(sample_rate: f32) -> Self {
         let mut bank = Self::new(sample_rate);
-        // Deeper Helmholtz resonance (larger body)
-        bank.add_mode(100.0, 10.0, 1.0);
+        // Deeper Helmholtz resonance (larger body cavity)
+        bank.add_mode(100.0, 10.0, 1.2);
         // Top plate T(1,1)₁
-        bank.add_mode(180.0, 22.0, 0.9);
+        bank.add_mode(180.0, 22.0, 1.0);
         // T(1,1)₂ coupled mode
-        bank.add_mode(210.0, 18.0, 0.6);
+        bank.add_mode(210.0, 18.0, 0.65);
         // T(2,1): cross-grain
         bank.add_mode(320.0, 15.0, 0.5);
         // T(1,2)
-        bank.add_mode(420.0, 12.0, 0.35);
+        bank.add_mode(420.0, 12.0, 0.4);
         // T(3,1)
-        bank.add_mode(520.0, 12.0, 0.25);
-        // T(2,2): upper brightness
-        bank.add_mode(660.0, 10.0, 0.15);
+        bank.add_mode(520.0, 12.0, 0.3);
+        // T(2,2): upper body warmth
+        bank.add_mode(660.0, 10.0, 0.2);
+        // T(3,2): presence peak — dreadnoughts are brighter here than classicals
+        bank.add_mode(850.0, 8.0, 0.15);
+        // T(4,1): mid-range character
+        bank.add_mode(1050.0, 6.0, 0.1);
+        // T(3,3): upper presence
+        bank.add_mode(1300.0, 5.0, 0.06);
+        // T(4,2): brilliance
+        bank.add_mode(1700.0, 4.0, 0.04);
+        // T(5,1): air resonance
+        bank.add_mode(2200.0, 3.0, 0.02);
         bank
     }
 
@@ -247,9 +276,9 @@ mod tests {
     #[test]
     fn test_modal_bank_mode_count() {
         let bank = ModalBank::classical_guitar(44100.0);
-        assert_eq!(bank.get_param("mode_count"), Some(7.0));
+        assert_eq!(bank.get_param("mode_count"), Some(13.0)); // 12 original + T(1,1)₁ at 105 Hz
         let bank2 = ModalBank::dreadnought(44100.0);
-        assert_eq!(bank2.get_param("mode_count"), Some(7.0));
+        assert_eq!(bank2.get_param("mode_count"), Some(12.0));
     }
 
     #[test]

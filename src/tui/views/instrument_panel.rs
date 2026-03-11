@@ -22,7 +22,8 @@ impl<'a> InstrumentPanelView<'a> {
 fn instrument_display_name(inst: &InstrumentType) -> String {
     match inst {
         InstrumentType::Guitar => "Guitar (Karplus-Strong)".to_string(),
-        InstrumentType::AcousticGuitar => "Acoustic Guitar (Physical Model)".to_string(),
+        InstrumentType::AcousticGuitar => "Acoustic Guitar (Modal Synthesis)".to_string(),
+        InstrumentType::KsGuitar => "KS Guitar (Karplus-Strong)".to_string(),
         InstrumentType::Piano => "Piano (Commuted Waveguide)".to_string(),
         InstrumentType::Drums => "Drum Kit (Modal Synthesis)".to_string(),
         InstrumentType::WaterDrop => "Water Drop (Minnaert)".to_string(),
@@ -43,6 +44,10 @@ fn instrument_display_name(inst: &InstrumentType) -> String {
         InstrumentType::BassGuitar => "Bass Guitar (KS + Body)".to_string(),
         InstrumentType::Violin => "Bowed Strings (Waveguide)".to_string(),
         InstrumentType::Graph(def) => format!("Graph: {} ({} nodes)", def.name, def.node_defs.len()),
+        InstrumentType::PhysPiano => "PhysPiano (DWGS + Hammer ODE)".to_string(),
+        InstrumentType::SalamanderPiano(path) => {
+            format!("Salamander Grand Piano V3 ({})", path)
+        }
     }
 }
 
