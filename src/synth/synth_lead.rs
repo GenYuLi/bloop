@@ -7,6 +7,11 @@ use crate::synth::voice::VoiceAllocator;
 
 const MAX_VOICES: usize = 16;
 
+/// Maximum portamento glide time in seconds (when portamento_time = 1.0)
+const PORTAMENTO_MAX_TIME_S: f32 = 0.5;
+/// Minimum portamento smoothing coefficient (prevents division by zero)
+const PORTAMENTO_MIN_COEFF: f32 = 1.0;
+
 /// General-purpose subtractive synthesizer.
 ///
 /// Dual oscillators (detunable) → ADSR envelope → lowpass filter → effect chain.
@@ -16,6 +21,10 @@ pub struct SynthLead {
     /// Per-voice: two oscillators (osc1 + detuned osc2)
     oscillators: [[Oscillator; 2]; MAX_VOICES],
     envelopes: [Adsr; MAX_VOICES],
+    /// Per-voice current frequency (smoothed toward target for portamento)
+    current_freq: [f32; MAX_VOICES],
+    /// Per-voice target frequency (set on note_on)
+    target_freq: [f32; MAX_VOICES],
     filter: BiquadFilter,
     pub waveform: Waveform,
     pub detune_cents: f32,
@@ -28,6 +37,10 @@ pub struct SynthLead {
     adsr_d: f32,
     adsr_s: f32,
     adsr_r: f32,
+    /// Portamento time: 0.0 = instant (no glide), 1.0 = ~500ms glide
+    portamento_time: f32,
+    /// Per-sample smoothing coefficient derived from portamento_time and sample_rate
+    glide_coeff: f32,
 }
 
 impl SynthLead {
@@ -59,6 +72,8 @@ impl SynthLead {
             voice_alloc: VoiceAllocator::new(MAX_VOICES),
             oscillators,
             envelopes,
+            current_freq: [440.0; MAX_VOICES],
+            target_freq: [440.0; MAX_VOICES],
             filter,
             waveform,
             detune_cents,
@@ -70,6 +85,8 @@ impl SynthLead {
             adsr_d: decay,
             adsr_s: sustain,
             adsr_r: release,
+            portamento_time: 0.0,
+            glide_coeff: PORTAMENTO_MIN_COEFF,
         }
     }
 
@@ -118,21 +135,51 @@ impl SynthLead {
     fn detune_ratio(&self) -> f32 {
         2.0f32.powf(self.detune_cents / 1200.0)
     }
+
+    /// Compute per-sample glide coefficient from portamento_time (0.0–1.0).
+    /// Returns 1.0 (instant) when time is 0, smaller values for slower glide.
+    fn compute_glide_coeff(portamento_time: f32, sample_rate: f32) -> f32 {
+        if portamento_time <= 0.0 {
+            return PORTAMENTO_MIN_COEFF;
+        }
+        // Time constant in seconds, linearly mapped from portamento_time
+        let time_s = portamento_time * PORTAMENTO_MAX_TIME_S;
+        // Exponential smoothing: coeff = 1 - e^(-1 / (time_s * sample_rate))
+        let samples = time_s * sample_rate;
+        if samples < 1.0 {
+            return PORTAMENTO_MIN_COEFF;
+        }
+        1.0 - (-1.0 / samples).exp()
+    }
+
 }
 
 impl Instrument for SynthLead {
     fn note_on(&mut self, note: u8, velocity: f32) {
-        let idx = self.voice_alloc.note_on(note, velocity);
         let freq = midi_to_freq(note);
+
+        // Check if this voice was previously active (for portamento)
+        let idx = self.voice_alloc.note_on(note, velocity);
+        let was_active = self.envelopes[idx].is_active();
+
+        self.target_freq[idx] = freq;
+
+        if was_active && self.portamento_time > 0.0 {
+            // Portamento: keep current_freq where it is, glide toward target
+            // Don't reset oscillators — continuous phase for smooth glide
+        } else {
+            // No portamento or fresh voice: jump to target frequency instantly
+            self.current_freq[idx] = freq;
+            self.oscillators[idx][0].reset();
+            self.oscillators[idx][1].reset();
+        }
+
         let ratio = self.detune_ratio();
-
-        self.oscillators[idx][0].set_frequency(freq);
+        self.oscillators[idx][0].set_frequency(self.current_freq[idx]);
         self.oscillators[idx][0].waveform = self.waveform;
-        self.oscillators[idx][0].reset();
 
-        self.oscillators[idx][1].set_frequency(freq * ratio);
+        self.oscillators[idx][1].set_frequency(self.current_freq[idx] * ratio);
         self.oscillators[idx][1].waveform = self.waveform;
-        self.oscillators[idx][1].reset();
 
         self.envelopes[idx] = Adsr::new(
             self.adsr_a, self.adsr_d, self.adsr_s, self.adsr_r, self.sample_rate,
@@ -148,25 +195,38 @@ impl Instrument for SynthLead {
     }
 
     fn process(&mut self) -> f32 {
+        let glide_coeff = self.glide_coeff;
+        let detune_ratio = self.detune_ratio();
+
         let mut sum = 0.0;
-        for (i, voice) in self.voice_alloc.voices().iter().enumerate() {
+        for i in 0..MAX_VOICES {
+            let voice = &self.voice_alloc.voices()[i];
             if !voice.active && !self.envelopes[i].is_active() {
                 continue;
             }
+            let velocity = voice.velocity;
+
+            // Portamento: smoothly interpolate current_freq toward target_freq
+            let cur = self.current_freq[i];
+            let tgt = self.target_freq[i];
+            if (cur - tgt).abs() > 0.01 {
+                self.current_freq[i] = cur + (tgt - cur) * glide_coeff;
+                self.oscillators[i][0].set_frequency(self.current_freq[i]);
+                self.oscillators[i][1].set_frequency(self.current_freq[i] * detune_ratio);
+            }
+
             let osc1 = self.oscillators[i][0].next_sample();
             let osc2 = self.oscillators[i][1].next_sample();
             let mixed = (osc1 + osc2) * 0.5;
             let env = self.envelopes[i].next_sample();
-            sum += mixed * env * voice.velocity;
+            sum += mixed * env * velocity;
         }
 
         // Global filter
         let filtered = self.filter.process(sum);
 
         // Effect chain
-        let output = self.effect_chain.process(filtered);
-
-        output
+        self.effect_chain.process(filtered)
     }
 
     fn name(&self) -> &str {
@@ -175,6 +235,7 @@ impl Instrument for SynthLead {
 
     fn set_sample_rate(&mut self, rate: f32) {
         self.sample_rate = rate;
+        self.glide_coeff = Self::compute_glide_coeff(self.portamento_time, rate);
         for osc_pair in &mut self.oscillators {
             osc_pair[0].set_sample_rate(rate);
             osc_pair[1].set_sample_rate(rate);
@@ -222,6 +283,11 @@ impl Instrument for SynthLead {
                 min: 0.01, max: 5.0, default: 0.3, value: self.adsr_r,
                 unit: "s", step: 0.01,
             },
+            ParamDescriptor {
+                id: "portamento_time", name: "Portamento",
+                min: 0.0, max: 1.0, default: 0.0, value: self.portamento_time,
+                unit: "", step: 0.01,
+            },
         ]
     }
 
@@ -240,6 +306,10 @@ impl Instrument for SynthLead {
             "adsr_d" => self.adsr_d = value.clamp(0.001, 2.0),
             "adsr_s" => self.adsr_s = value.clamp(0.0, 1.0),
             "adsr_r" => self.adsr_r = value.clamp(0.01, 5.0),
+            "portamento_time" | "portamento" => {
+                self.portamento_time = value.clamp(0.0, 1.0);
+                self.glide_coeff = Self::compute_glide_coeff(self.portamento_time, self.sample_rate);
+            }
             _ => return Err(format!("Unknown synth param: '{}'", id)),
         }
         Ok(())
@@ -254,6 +324,7 @@ impl Instrument for SynthLead {
             "adsr_d" => Some(self.adsr_d),
             "adsr_s" => Some(self.adsr_s),
             "adsr_r" => Some(self.adsr_r),
+            "portamento_time" | "portamento" => Some(self.portamento_time),
             _ => None,
         }
     }

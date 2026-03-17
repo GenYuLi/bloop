@@ -1,0 +1,34 @@
+@tempo 60
+@time 4/4
+
+# Vegetation 升級版測試 — 4 種植物依序出場
+
+# Grass — 高頻 flutter, 快速 rustle
+track grass_wind grass {
+    @duration 10bars
+    @param leaf_density 0.7
+    @param flutter_rate 0.8
+}
+
+# Leaves/Bush — 中頻, 較溫和
+track bush_wind leaves {
+    @duration 10bars
+    @param leaf_density 0.6
+    @param flutter_rate 0.5
+}
+
+# Big Tree — 低頻 trunk 共振 + 寬頻葉片
+track tree_wind big_tree {
+    @duration 10bars
+    @param trunk_resonance 0.8
+    @param leaf_density 0.5
+    @param flutter_rate 0.4
+}
+
+# Banyan — trunk + aeolian tone
+track banyan_wind banyan {
+    @duration 10bars
+    @param trunk_resonance 0.6
+    @param leaf_density 0.5
+    @param flutter_rate 0.4
+}

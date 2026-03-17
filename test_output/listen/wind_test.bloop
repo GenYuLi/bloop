@@ -1,0 +1,12 @@
+@tempo 60
+@time 4/4
+
+# Wind 升級版測試 — 帶 aeolian 嘯聲的風
+track breeze wind {
+    @duration 16bars
+    @param intensity 0.6
+    @param turbulence 0.7
+    @param whistle_amount 0.4
+    @param whistle_freq 900
+    @param gust_variability 0.6
+}

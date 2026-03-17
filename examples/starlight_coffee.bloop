@@ -1,101 +1,116 @@
 # 星光咖啡 (Starlight Coffee)
 #
-# A lofi dream with a spark of determination
-# Inspired by: Powfu - death bed, Undertale, Hopes and Dreams
+# A lofi dream meets Daniel Powter "Free Loop" energy
+# Key: C major → Am relative minor shifts
+# Chord progressions with 5ths throughout
 #
-# "Even when the world goes quiet,
-#  there's a light that won't stop glowing..."
+# Structure: Intro(4) → Verse A(8) → Pre-Chorus(4) → Chorus(8) →
+#            Verse B(8) → Pre-Chorus(4) → Chorus 2(8) → Bridge(8) →
+#            Final Chorus(8) → Outro(4)
+# Total: 64 bars
 
-@tempo 88
+@tempo 92
 @time 4/4
 
-# ── Custom Graph Instruments ──
-
-# Dreamy sine+triangle lead for the Hopes and Dreams climax moments
-instrument dreamy_lead {
-    node osc1 = sine
-    node osc2 = triangle
-    node mix = mixer(num_inputs=2)
-    node env = adsr(attack=0.06, decay=0.3, sustain=0.5, release=1.2)
-    node amp = multiply
-    node lp = biquad_lp(cutoff=2800, q=0.5)
-    node out = gain(level=0.30)
-
-    connect osc1 -> mix
-    connect osc2 -> mix
-    connect mix -> amp.0
-    connect env -> amp.1
-    connect amp -> lp
-    connect lp -> out
-
-    output out
-}
-
-# Warm filtered triangle keys for chord pads
-instrument warm_keys {
-    node osc = triangle
-    node env = adsr(attack=0.02, decay=0.6, sustain=0.2, release=0.9)
-    node amp = multiply
-    node lp = biquad_lp(cutoff=2000, q=0.4)
-    node out = gain(level=0.25)
-
-    connect osc -> amp.0
-    connect env -> amp.1
-    connect amp -> lp
-    connect lp -> out
-
-    output out
-}
-
-
-# ══════════════════════════════════════════════
-# SECTION MAP (32 bars)
+# ══════════════════════════════════════════════════════════
+# SECTION MAP (64 bars)
 #
-#   Intro      :  bars  1-4   (piano + guitar)
-#   Verse      :  bars  5-12  (+ drums, bass)
-#   Chorus     :  bars 13-20  (+ lead, pad — full)
-#   Verse 2    :  bars 21-28  (strip back, gentle)
-#   Outro      :  bars 29-32  (piano fading)
-# ══════════════════════════════════════════════
+#   Intro        :  bars  1-4   (piano + guitar, sparse)
+#   Verse A      :  bars  5-12  (+ bass, drums enter bar 5)
+#   Pre-Chorus 1 :  bars 13-16  (build tension)
+#   Chorus 1     :  bars 17-24  (full band, soaring lead)
+#   Verse B      :  bars 25-32  (strip back, new melody)
+#   Pre-Chorus 2 :  bars 33-36  (build again)
+#   Chorus 2     :  bars 37-44  (full energy + harmonies)
+#   Bridge       :  bars 45-52  (key color change, Am/Em/F/G)
+#   Final Chorus :  bars 53-60  (peak, all instruments)
+#   Outro        :  bars 61-64  (dissolve)
+# ══════════════════════════════════════════════════════════
 
 
-# ── Piano — Undertale-style emotional melody ──
+# ════════════════════════════════════════════════════════
+# PIANO — emotional melody (Free Loop inspired)
+# ════════════════════════════════════════════════════════
+track melody phys_piano {
+    @volume 0.72
+    @pan -0.1
 
-track melody piano {
-    # --- Intro (4 bars) — sparse, like the Undertale title theme ---
+    # --- Intro (4 bars) — sparse, reflective ---
     E5:e G5:e A5:q G5:q E5:q |
     D5:q C5:h _:q |
-    C5:e D5:e E5:q C5:q A4:q |
-    G4:h _:h |
+    C5:e D5:e E5:q G5:q A5:q |
+    G5:h _:h |
 
-    # --- Verse (8 bars) — lofi feel, gentle arcs ---
+    # --- Verse A (8 bars) — Free Loop-style flowing melody ---
     E5:e G5:e A5:q G5:e E5:e D5:q |
     C5:q _:q E5:q D5:q |
     C5:e D5:e E5:q C5:q A4:q |
     G4:h _:h |
-    E5:e G5:e A5:q G5:e E5:e D5:q |
-    C5:q D5:q E5:q G5:q |
-    A5:q G5:q E5:q D5:q |
+    A4:e C5:e D5:e E5:e G5:q E5:q |
+    D5:q C5:q A4:q G4:q |
+    A4:e C5:e D5:q E5:q D5:q |
     C5:w |
 
-    # --- Chorus (8 bars) — rising, Hopes and Dreams energy ---
+    # --- Pre-Chorus 1 (4 bars) — rising tension ---
+    F4:e A4:e C5:e F5:e C5:q A4:q |
+    G4:e B4:e D5:e G5:e D5:q B4:q |
+    A4:e C5:e E5:e A5:e E5:q C5:q |
+    B4:e D5:e G5:q _:h |
+
+    # --- Chorus 1 (8 bars) — soaring, determined ---
     C5:e D5:e E5:e G5:e A5:q G5:q |
     A5:e B5:e C6:q B5:q A5:q |
     G5:q E5:q A5:q G5:q |
     E5:h _:h |
     C6:q B5:e A5:e G5:q E5:q |
     A5:q B5:q C6:h |
-    A5:q G5:q E5:q D5:q |
+    D6:q C6:q A5:q G5:q |
     C5:w |
 
-    # --- Verse 2 (8 bars) — back to gentle, hopeful ---
-    E5:e G5:e A5:q G5:q E5:q |
-    D5:q C5:h _:q |
-    C5:e D5:e E5:q C5:q A4:q |
-    G4:h _:h |
-    E5:e G5:e A5:q B5:q A5:q |
-    G5:q E5:q D5:q C5:q |
+    # --- Verse B (8 bars) — variation, more movement ---
+    E5:e D5:e C5:q A4:q G4:q |
     A4:q C5:q D5:q E5:q |
+    G5:e E5:e D5:q C5:q A4:q |
+    G4:h _:h |
+    C5:e D5:e E5:e G5:e A5:q G5:q |
+    E5:q D5:q C5:q A4:q |
+    G4:e A4:e C5:q D5:q E5:q |
+    C5:w |
+
+    # --- Pre-Chorus 2 (4 bars) ---
+    F4:e A4:e C5:e F5:e C5:q A4:q |
+    G4:e B4:e D5:e G5:e D5:q B4:q |
+    A4:e C5:e E5:e A5:e G5:q E5:q |
+    D5:e G5:e B5:q _:h |
+
+    # --- Chorus 2 (8 bars) — fuller, higher energy ---
+    C5:e! D5:e E5:e G5:e A5:q G5:q |
+    A5:e! B5:e C6:q B5:q A5:q |
+    G5:q A5:q B5:q C6:q |
+    A5:h _:h |
+    C6:q! B5:e A5:e G5:q E5:q |
+    A5:q B5:q C6:h |
+    D6:q C6:q B5:q A5:q |
+    C5:w |
+
+    # --- Bridge (8 bars) — darker color, Am/Em/F territory ---
+    A4:e C5:e E5:q C5:q A4:q |
+    E4:q G4:q B4:q E5:q |
+    F4:e A4:e C5:q A4:q F4:q |
+    G4:q B4:q D5:h |
+    A4:e C5:e E5:q A5:q G5:q |
+    E5:q C5:q A4:q G4:q |
+    F4:e A4:e C5:q D5:q E5:q |
+    G5:h _:h |
+
+    # --- Final Chorus (8 bars) — peak energy ---
+    C5:e! D5:e E5:e G5:e A5:q G5:q |
+    A5:e! B5:e C6:q D6:q C6:q |
+    B5:q A5:q G5:q A5:q |
+    E5:h _:h |
+    C6:q! D6:q C6:q B5:q |
+    A5:q B5:q C6:h |
+    D6:q! C6:q A5:q G5:q |
     C5:w |
 
     # --- Outro (4 bars) — fading, peaceful ---
@@ -106,128 +121,212 @@ track melody piano {
 }
 
 
-# ── Guitar arpeggios — acoustic fingerpicking (Travis-style waterfall) ──
-#
-# Pattern per bar: bass(thumb,loud) → 3rd → 5th → oct → 5th → 3rd → bass(softer) → rest
-# Uses proper open-position guitar voicings starting from bass strings,
-# with thumb/finger velocity contrast for an authentic acoustic feel.
-
+# ════════════════════════════════════════════════════════
+# GUITAR — fingerpicking arpeggios with 5ths
+# ════════════════════════════════════════════════════════
 track arp guitar {
-    @volume 0.72
-    @param brightness 0.25    # warmer, darker acoustic tone
-    @param feedback 0.9998    # slightly longer string sustain
+    @volume 0.65
+    @pan 0.2
+    @param brightness 0.5
+    @param feedback 0.9998
 
-    # --- Intro (4 bars) ---
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
-    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
-    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
+    # --- Intro (4 bars) C-G-Am-F ---
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 E3:e@0.62 A3:e@0.56 C4:e@0.49 A3:e@0.54 E3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 C4:e@0.62 F4:e@0.56 A4:e@0.49 F4:e@0.54 C4:e@0.60 F3:e@0.81 _:e |
 
-    # --- Verse (8 bars) ---
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
-    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
-    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
-    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
-    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
+    # --- Verse A (8 bars) C-G-Am-F | Am-F-C-G ---
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
+    A2:e@0.87 E3:e@0.62 A3:e@0.56 C4:e@0.49 A3:e@0.54 E3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 C4:e@0.62 F4:e@0.56 A4:e@0.49 F4:e@0.54 C4:e@0.60 F3:e@0.81 _:e |
+    A2:e@0.87 E3:e@0.62 A3:e@0.56 C4:e@0.49 A3:e@0.54 E3:e@0.60 A2:e@0.81 _:e |
+    F3:e@0.87 C4:e@0.62 F4:e@0.56 A4:e@0.49 F4:e@0.54 C4:e@0.60 F3:e@0.81 _:e |
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
 
-    # --- Chorus (8 bars) — slightly fuller presence to match the soaring lead ---
-    F3:e@0.90 A3:e@0.65 C4:e@0.59 F4:e@0.53 C4:e@0.57 A3:e@0.63 F3:e@0.83 _:e |
-    G2:e@0.90 B2:e@0.65 D3:e@0.59 G3:e@0.53 D3:e@0.57 B2:e@0.63 G2:e@0.83 _:e |
-    E3:e@0.90 G3:e@0.65 B3:e@0.59 E4:e@0.53 B3:e@0.57 G3:e@0.63 E3:e@0.83 _:e |
-    A2:e@0.90 C3:e@0.65 E3:e@0.59 A3:e@0.53 E3:e@0.57 C3:e@0.63 A2:e@0.83 _:e |
-    F3:e@0.90 A3:e@0.65 C4:e@0.59 F4:e@0.53 C4:e@0.57 A3:e@0.63 F3:e@0.83 _:e |
-    G2:e@0.90 B2:e@0.65 D3:e@0.59 G3:e@0.53 D3:e@0.57 B2:e@0.63 G2:e@0.83 _:e |
-    C3:e@0.90 E3:e@0.65 G3:e@0.59 C4:e@0.53 G3:e@0.57 E3:e@0.63 C3:e@0.83 _:e |
-    C3:e@0.90 E3:e@0.65 G3:e@0.59 C4:e@0.53 G3:e@0.57 E3:e@0.63 C3:e@0.83 _:e |
+    # --- Pre-Chorus 1 (4 bars) F-G-Am-G ---
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    A2:e@0.90 E3:e@0.65 A3:e@0.59 C4:e@0.53 A3:e@0.57 E3:e@0.63 A2:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
 
-    # --- Verse 2 (8 bars) ---
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
-    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
-    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 G2:e@0.81 _:e |
-    A2:e@0.87 C3:e@0.62 E3:e@0.56 A3:e@0.49 E3:e@0.54 C3:e@0.60 A2:e@0.81 _:e |
-    F3:e@0.87 A3:e@0.62 C4:e@0.56 F4:e@0.49 C4:e@0.54 A3:e@0.60 F3:e@0.81 _:e |
+    # --- Chorus 1 (8 bars) F-G-Em-Am | F-G-C-C ---
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    E3:e@0.90 B3:e@0.65 E4:e@0.59 G4:e@0.53 E4:e@0.57 B3:e@0.63 E3:e@0.83 _:e |
+    A2:e@0.90 E3:e@0.65 A3:e@0.59 C4:e@0.53 A3:e@0.57 E3:e@0.63 A2:e@0.83 _:e |
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    C3:e@0.90 G3:e@0.65 C4:e@0.59 E4:e@0.53 C4:e@0.57 G3:e@0.63 C3:e@0.83 _:e |
+    C3:e@0.90 G3:e@0.65 C4:e@0.59 E4:e@0.53 C4:e@0.57 G3:e@0.63 C3:e@0.83 _:e |
 
-    # --- Outro (4 bars) — thinning out, peaceful resolution ---
-    C3:e@0.87 E3:e@0.62 G3:e@0.56 C4:e@0.49 G3:e@0.54 E3:e@0.60 C3:e@0.81 _:e |
-    G2:e@0.87 B2:e@0.62 D3:e@0.56 G3:e@0.49 D3:e@0.54 B2:e@0.60 _:e _:e |
-    A2:e@0.87 C3:e@0.60 E3:e@0.52 A3:e@0.44 _:h |
-    C3:e@0.85 E3:e@0.58 G3:e@0.50 C4:e@0.42 _:h |
-}
+    # --- Verse B (8 bars) Am-Em-F-C | Dm-G-C-G ---
+    A2:e@0.87 E3:e@0.62 A3:e@0.56 C4:e@0.49 A3:e@0.54 E3:e@0.60 A2:e@0.81 _:e |
+    E3:e@0.87 B3:e@0.62 E4:e@0.56 G4:e@0.49 E4:e@0.54 B3:e@0.60 E3:e@0.81 _:e |
+    F3:e@0.87 C4:e@0.62 F4:e@0.56 A4:e@0.49 F4:e@0.54 C4:e@0.60 F3:e@0.81 _:e |
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    D3:e@0.87 A3:e@0.62 D4:e@0.56 F4:e@0.49 D4:e@0.54 A3:e@0.60 D3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
 
+    # --- Pre-Chorus 2 (4 bars) F-G-Am-G ---
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    A2:e@0.90 E3:e@0.65 A3:e@0.59 C4:e@0.53 A3:e@0.57 E3:e@0.63 A2:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
 
-# ── Warm keys — chord pads ──
+    # --- Chorus 2 (8 bars) F-G-Em-Am | F-G-C-C ---
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    E3:e@0.90 B3:e@0.65 E4:e@0.59 G4:e@0.53 E4:e@0.57 B3:e@0.63 E3:e@0.83 _:e |
+    A2:e@0.90 E3:e@0.65 A3:e@0.59 C4:e@0.53 A3:e@0.57 E3:e@0.63 A2:e@0.83 _:e |
+    F3:e@0.90 C4:e@0.65 F4:e@0.59 A4:e@0.53 F4:e@0.57 C4:e@0.63 F3:e@0.83 _:e |
+    G2:e@0.90 D3:e@0.65 G3:e@0.59 B3:e@0.53 G3:e@0.57 D3:e@0.63 G2:e@0.83 _:e |
+    C3:e@0.90 G3:e@0.65 C4:e@0.59 E4:e@0.53 C4:e@0.57 G3:e@0.63 C3:e@0.83 _:e |
+    C3:e@0.90 G3:e@0.65 C4:e@0.59 E4:e@0.53 C4:e@0.57 G3:e@0.63 C3:e@0.83 _:e |
 
-track chords warm_keys {
-    # --- Intro (4 bars) ---
-    _:w |
-    _:w |
-    Am:w |
-    Fmaj:w |
+    # --- Bridge (8 bars) Am-Em-F-G | Am-Em-F-G ---
+    A2:e@0.85 E3:e@0.60 A3:e@0.54 C4:e@0.47 A3:e@0.52 E3:e@0.58 A2:e@0.79 _:e |
+    E3:e@0.85 B3:e@0.60 E4:e@0.54 G4:e@0.47 E4:e@0.52 B3:e@0.58 E3:e@0.79 _:e |
+    F3:e@0.85 C4:e@0.60 F4:e@0.54 A4:e@0.47 F4:e@0.52 C4:e@0.58 F3:e@0.79 _:e |
+    G2:e@0.85 D3:e@0.60 G3:e@0.54 B3:e@0.47 G3:e@0.52 D3:e@0.58 G2:e@0.79 _:e |
+    A2:e@0.87 E3:e@0.62 A3:e@0.56 C4:e@0.49 A3:e@0.54 E3:e@0.60 A2:e@0.81 _:e |
+    E3:e@0.87 B3:e@0.62 E4:e@0.56 G4:e@0.49 E4:e@0.54 B3:e@0.60 E3:e@0.81 _:e |
+    F3:e@0.87 C4:e@0.62 F4:e@0.56 A4:e@0.49 F4:e@0.54 C4:e@0.60 F3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 G3:e@0.54 D3:e@0.60 G2:e@0.81 _:e |
 
-    # --- Verse (8 bars) ---
-    Cmaj:w |
-    G:w |
-    Am:w |
-    Fmaj:w |
-    Cmaj:w |
-    G:w |
-    Am:w |
-    Fmaj:w |
-
-    # --- Chorus (8 bars) ---
-    Fmaj:w |
-    G:w |
-    Em:w |
-    Am:w |
-    Fmaj:w |
-    G:w |
-    Cmaj:w |
-    Cmaj:w |
-
-    # --- Verse 2 (8 bars) ---
-    Cmaj:w |
-    G:w |
-    Am:w |
-    Fmaj:w |
-    Cmaj:w |
-    G:w |
-    Am:w |
-    Fmaj:w |
+    # --- Final Chorus (8 bars) F-G-Em-Am | F-G-C-C ---
+    F3:e@0.92 C4:e@0.67 F4:e@0.61 A4:e@0.55 F4:e@0.59 C4:e@0.65 F3:e@0.85 _:e |
+    G2:e@0.92 D3:e@0.67 G3:e@0.61 B3:e@0.55 G3:e@0.59 D3:e@0.65 G2:e@0.85 _:e |
+    E3:e@0.92 B3:e@0.67 E4:e@0.61 G4:e@0.55 E4:e@0.59 B3:e@0.65 E3:e@0.85 _:e |
+    A2:e@0.92 E3:e@0.67 A3:e@0.61 C4:e@0.55 A3:e@0.59 E3:e@0.65 A2:e@0.85 _:e |
+    F3:e@0.92 C4:e@0.67 F4:e@0.61 A4:e@0.55 F4:e@0.59 C4:e@0.65 F3:e@0.85 _:e |
+    G2:e@0.92 D3:e@0.67 G3:e@0.61 B3:e@0.55 G3:e@0.59 D3:e@0.65 G2:e@0.85 _:e |
+    C3:e@0.92 G3:e@0.67 C4:e@0.61 E4:e@0.55 C4:e@0.59 G3:e@0.65 C3:e@0.85 _:e |
+    C3:e@0.92 G3:e@0.67 C4:e@0.61 E4:e@0.55 C4:e@0.59 G3:e@0.65 C3:e@0.85 _:e |
 
     # --- Outro (4 bars) ---
-    Cmaj:w |
-    G:w |
-    Am:w |
-    Cmaj:w |
+    C3:e@0.87 G3:e@0.62 C4:e@0.56 E4:e@0.49 C4:e@0.54 G3:e@0.60 C3:e@0.81 _:e |
+    G2:e@0.87 D3:e@0.62 G3:e@0.56 B3:e@0.49 D3:e@0.54 _:e _:e _:e |
+    A2:e@0.85 E3:e@0.58 A3:e@0.50 C4:e@0.42 _:h |
+    C3:e@0.85 G3:e@0.58 C4:e@0.50 E4:e@0.42 _:h |
 }
 
 
-# ── Synth bass — lofi boom ──
+# ════════════════════════════════════════════════════════
+# WARM KEYS — chord pads with 5ths (root + 3rd + 5th)
+# ════════════════════════════════════════════════════════
+track chords pad {
+    @volume 0.45
+    @pan -0.15
 
-track bass synth_bass {
+    # --- Intro (4 bars) — silent, let piano+guitar breathe ---
+    _:w | _:w | _:w | _:w |
+
+    # --- Verse A (8 bars) C-G-Am-F | Am-F-C-G ---
+    Cmaj:w | G:w | Am:w | Fmaj:w |
+    Am:w | Fmaj:w | Cmaj:w | G:w |
+
+    # --- Pre-Chorus 1 (4 bars) F-G-Am-G ---
+    Fmaj:w | G:w | Am:w | G:w |
+
+    # --- Chorus 1 (8 bars) F-G-Em-Am | F-G-C-C ---
+    Fmaj:w | G:w | Em:w | Am:w |
+    Fmaj:w | G:w | Cmaj:w | Cmaj:w |
+
+    # --- Verse B (8 bars) Am-Em-F-C | Dm-G-C-G ---
+    Am:w | Em:w | Fmaj:w | Cmaj:w |
+    Dm:w | G:w | Cmaj:w | G:w |
+
+    # --- Pre-Chorus 2 (4 bars) ---
+    Fmaj:w | G:w | Am:w | G:w |
+
+    # --- Chorus 2 (8 bars) ---
+    Fmaj:w | G:w | Em:w | Am:w |
+    Fmaj:w | G:w | Cmaj:w | Cmaj:w |
+
+    # --- Bridge (8 bars) Am-Em-F-G x2 ---
+    Am:w | Em:w | Fmaj:w | G:w |
+    Am:w | Em:w | Fmaj:w | G:w |
+
+    # --- Final Chorus (8 bars) ---
+    Fmaj:w | G:w | Em:w | Am:w |
+    Fmaj:w | G:w | Cmaj:w | Cmaj:w |
+
+    # --- Outro (4 bars) ---
+    Cmaj:w | G:w | Am:w | Cmaj:w |
+}
+
+
+# ════════════════════════════════════════════════════════
+# PAD 5TH — plays the 5th of each chord
+# ════════════════════════════════════════════════════════
+track fifth synth_pad {
+    @volume 0.35
+    @pan 0.15
+
     # --- Intro (4 bars) — silent ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Verse (8 bars) — laid back half notes ---
-    C2:h _:h |
-    G2:h _:h |
-    A2:h _:h |
-    F2:h _:h |
-    C2:h _:h |
-    G2:h _:h |
-    A2:h _:h |
-    F2:h _:h |
+    # --- Verse A (8 bars) ---
+    G3:w | D4:w | E4:w | C4:w |
+    E4:w | C4:w | G3:w | D4:w |
 
-    # --- Chorus (8 bars) — more rhythmic drive ---
+    # --- Pre-Chorus 1 (4 bars) ---
+    C4:w | D4:w | E4:w | D4:w |
+
+    # --- Chorus 1 (8 bars) ---
+    C4:w | D4:w | B3:w | E4:w |
+    C4:w | D4:w | G3:w | G3:w |
+
+    # --- Verse B (8 bars) ---
+    E4:w | B3:w | C4:w | G3:w |
+    A3:w | D4:w | G3:w | D4:w |
+
+    # --- Pre-Chorus 2 (4 bars) ---
+    C4:w | D4:w | E4:w | D4:w |
+
+    # --- Chorus 2 (8 bars) ---
+    C4:w | D4:w | B3:w | E4:w |
+    C4:w | D4:w | G3:w | G3:w |
+
+    # --- Bridge (8 bars) ---
+    E4:w | B3:w | C4:w | D4:w |
+    E4:w | B3:w | C4:w | D4:w |
+
+    # --- Final Chorus (8 bars) ---
+    C4:w | D4:w | B3:w | E4:w |
+    C4:w | D4:w | G3:w | G3:w |
+
+    # --- Outro (4 bars) ---
+    G3:w | D4:w | E4:w | G3:w |
+}
+
+
+# ════════════════════════════════════════════════════════
+# SYNTH BASS — rhythmic drive
+# ════════════════════════════════════════════════════════
+track bass bass_guitar {
+    @volume 0.6
+    @pan 0.0
+
+    # --- Intro (4 bars) — silent ---
+    _:w | _:w | _:w | _:w |
+
+    # --- Verse A (8 bars) — laid back ---
+    C2:h _:h | G2:h _:h | A2:h _:h | F2:h _:h |
+    A2:h _:h | F2:h _:h | C2:h _:h | G2:h _:h |
+
+    # --- Pre-Chorus 1 (4 bars) — quarter note pulse ---
+    F2:q _:e F2:e _:q F2:q |
+    G2:q _:e G2:e _:q G2:q |
+    A2:q _:e A2:e _:q A2:q |
+    G2:q _:e G2:e _:q G2:q |
+
+    # --- Chorus 1 (8 bars) — more rhythmic ---
     F2:q _:e F2:e F2:q _:q |
     G2:q _:e G2:e G2:q _:q |
     E2:q _:e E2:e E2:q _:q |
@@ -237,34 +336,62 @@ track bass synth_bass {
     C3:q _:e C3:e C3:q _:q |
     C3:h _:h |
 
-    # --- Verse 2 (8 bars) — back to chill ---
-    C2:h _:h |
-    G2:h _:h |
-    A2:h _:h |
-    F2:h _:h |
-    C2:h _:h |
-    G2:h _:h |
-    A2:h _:h |
-    F2:h _:h |
+    # --- Verse B (8 bars) ---
+    A2:h _:h | E2:h _:h | F2:h _:h | C2:h _:h |
+    D2:h _:h | G2:h _:h | C2:h _:h | G2:h _:h |
 
-    # --- Outro (4 bars) — fade out ---
-    C2:h _:h |
-    G2:h _:h |
-    A2:h _:h |
-    C2:w |
+    # --- Pre-Chorus 2 (4 bars) ---
+    F2:q _:e F2:e _:q F2:q |
+    G2:q _:e G2:e _:q G2:q |
+    A2:q _:e A2:e _:q A2:q |
+    G2:q _:e G2:e _:q G2:q |
+
+    # --- Chorus 2 (8 bars) ---
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    E2:q _:e E2:e E2:q _:q |
+    A2:q _:e A2:e A2:q _:q |
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    C3:q _:e C3:e C3:q _:q |
+    C3:h _:h |
+
+    # --- Bridge (8 bars) ---
+    A2:q _:e A2:e A2:q _:q |
+    E2:q _:e E2:e E2:q _:q |
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    A2:q _:e A2:e A2:q _:q |
+    E2:q _:e E2:e E2:q _:q |
+    F2:q _:e F2:e F2:q _:q |
+    G2:q G2:q G2:q G2:q |
+
+    # --- Final Chorus (8 bars) ---
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    E2:q _:e E2:e E2:q _:q |
+    A2:q _:e A2:e A2:q _:q |
+    F2:q _:e F2:e F2:q _:q |
+    G2:q _:e G2:e G2:q _:q |
+    C3:q _:e C3:e C3:q _:q |
+    C3:w |
+
+    # --- Outro (4 bars) ---
+    C2:h _:h | G2:h _:h | A2:h _:h | C2:w |
 }
 
 
-# ── Drums — lofi boom-bap ──
-
+# ════════════════════════════════════════════════════════
+# DRUMS — lofi boom-bap → driving chorus
+# ════════════════════════════════════════════════════════
 track beat drums {
+    @volume 0.72
+    @pan 0.0
+
     # --- Intro (4 bars) — no drums ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Verse (8 bars) — classic lofi pattern ---
+    # --- Verse A (8 bars) — lofi pattern ---
     K _ H S _ H K _ |
     K _ H S _ H _ H |
     K _ H S _ H K _ |
@@ -274,7 +401,13 @@ track beat drums {
     K _ H S _ H K _ |
     K _ H S _ _ _ _ |
 
-    # --- Chorus (8 bars) — fuller, busier ---
+    # --- Pre-Chorus 1 (4 bars) — building ---
+    K H H S _ H K H |
+    K H H S _ H K H |
+    K H H S K H K H |
+    K H K S K H K S |
+
+    # --- Chorus 1 (8 bars) — full energy ---
     K H H S _ H K H |
     K H H S _ H _ H |
     K H H S _ H K H |
@@ -284,7 +417,7 @@ track beat drums {
     K H H S _ H K _ |
     K _ _ S _ _ _ _ |
 
-    # --- Verse 2 (8 bars) — stripped back ---
+    # --- Verse B (8 bars) — stripped ---
     K _ _ S _ _ K _ |
     K _ _ S _ _ _ _ |
     K _ _ S _ _ K _ |
@@ -294,7 +427,43 @@ track beat drums {
     K _ H S _ H K _ |
     K _ H S _ _ _ _ |
 
-    # --- Outro (4 bars) — dissolving ---
+    # --- Pre-Chorus 2 (4 bars) ---
+    K H H S _ H K H |
+    K H H S _ H K H |
+    K H H S K H K H |
+    K H K S K H K S |
+
+    # --- Chorus 2 (8 bars) ---
+    K H H S _ H K H |
+    K H H S _ H _ H |
+    K H H S _ H K H |
+    K H H S _ H _ H |
+    K H H S _ H K H |
+    K H H S _ H K H |
+    K H H S _ H K _ |
+    K _ _ S _ _ _ C |
+
+    # --- Bridge (8 bars) — half-time feel ---
+    K _ _ _ S _ _ _ |
+    K _ _ _ S _ _ _ |
+    K _ _ _ S _ _ _ |
+    K _ _ _ S _ _ H |
+    K _ H _ S _ K _ |
+    K _ H _ S _ K _ |
+    K H H S _ H K H |
+    K H K S K H K S |
+
+    # --- Final Chorus (8 bars) — peak ---
+    C! H H S _ H K H |
+    K H H S _ H K H |
+    C! H H S _ H K H |
+    K H H S _ H _ H |
+    C! H H S _ H K H |
+    K H H S _ H K H |
+    C! H H S _ H K _ |
+    K _ K _ K _ K C! |
+
+    # --- Outro (4 bars) — dissolve ---
     K _ _ S _ _ _ _ |
     K _ _ S _ _ _ _ |
     K _ _ _ _ _ _ _ |
@@ -302,26 +471,26 @@ track beat drums {
 }
 
 
-# ── Dreamy lead — Hopes and Dreams soaring melody ──
+# ════════════════════════════════════════════════════════
+# DREAMY LEAD — soaring chorus melody (Free Loop climax)
+# ════════════════════════════════════════════════════════
+track lead synth_lead {
+    @volume 0.6
+    @pan 0.1
 
-track lead dreamy_lead {
     # --- Intro (4 bars) — silent ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Verse (8 bars) — silent, let piano speak ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    # --- Verse A (8 bars) — silent ---
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Chorus (8 bars) — HERE WE GO, determination! ---
+    # --- Pre-Chorus 1 (4 bars) — hint of melody ---
+    _:w | _:w |
+    _:h A5:q C6:q |
+    B5:h _:h |
+
+    # --- Chorus 1 (8 bars) — soaring Free Loop energy ---
     _:h A5:q C6:q |
     B5:q C6:q D6:h |
     E6:q D6:q C6:q B5:q |
@@ -331,66 +500,94 @@ track lead dreamy_lead {
     C6:q A5:q G5:q E5:q |
     C5:w |
 
-    # --- Verse 2 (8 bars) — gentle echoes ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    # --- Verse B (8 bars) — silent ---
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+
+    # --- Pre-Chorus 2 (4 bars) ---
+    _:w | _:w |
+    _:h A5:q C6:q |
+    D6:h _:h |
+
+    # --- Chorus 2 (8 bars) — higher energy ---
+    _:h A5:q C6:q |
+    B5:q! C6:q D6:h |
+    E6:q! D6:q C6:q B5:q |
+    A5:h _:h |
+    C6:q! D6:q C6:q B5:q |
+    A5:q B5:q C6:h |
+    D6:q C6:q A5:q G5:q |
+    C5:w |
+
+    # --- Bridge (8 bars) — gentle echoes ---
+    A5:q _:q E5:q _:q |
+    G5:h _:h |
+    A5:e C6:e A5:q _:h |
+    G5:h _:h |
     _:h E5:q G5:q |
     A5:h G5:h |
     E5:q D5:q C5:h |
     _:w |
 
-    # --- Outro (4 bars) — one last whisper ---
+    # --- Final Chorus (8 bars) — peak, full power ---
+    _:h A5:q! C6:q |
+    B5:q! C6:q D6:h |
+    E6:q! D6:q C6:q B5:q |
+    A5:h _:h |
+    C6:q! D6:q E6:q D6:q |
+    C6:q B5:q A5:h |
+    D6:q! C6:q A5:q G5:q |
+    C5:w |
+
+    # --- Outro (4 bars) --- one last whisper ---
     E5:q G5:q A5:h |
     G5:h _:h |
-    _:w |
-    _:w |
+    _:w | _:w |
 }
 
 
-# ── Synth pad — atmospheric warmth ──
+# ════════════════════════════════════════════════════════
+# VIOLIN — sustained harmony, adds depth
+# ════════════════════════════════════════════════════════
+track strings violin {
+    @volume 0.75
+    @pan 0.3
 
-track atmosphere synth_pad {
     # --- Intro (4 bars) — silent ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Verse (8 bars) — silent ---
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
-    _:w |
+    # --- Verse A (8 bars) — silent ---
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
 
-    # --- Chorus (8 bars) — warm wash of hope ---
-    F3:w |
-    G3:w |
-    E3:w |
-    A3:w |
-    F3:w |
-    G3:w |
-    C4:w |
-    C4:w |
+    # --- Pre-Chorus 1 (4 bars) — enter gently ---
+    F4:w | G4:w | A4:w | G4:w |
 
-    # --- Verse 2 (8 bars) --- subtle bed ---
-    C3:w |
-    G3:w |
-    A3:w |
-    F3:w |
-    C3:w |
-    G3:w |
-    A3:w |
-    F3:w |
+    # --- Chorus 1 (8 bars) — sustained harmony ---
+    C5:w | D5:w | B4:w | E5:w |
+    C5:w | D5:w | E5:w | E5:w |
+
+    # --- Verse B (8 bars) — quiet bed ---
+    A4:w | E4:w | F4:w | C4:w |
+    D4:w | G4:w | E4:w | D4:w |
+
+    # --- Pre-Chorus 2 (4 bars) ---
+    F4:w | G4:w | A4:w | B4:w |
+
+    # --- Chorus 2 (8 bars) --- fuller ---
+    C5:h E5:h | D5:h G5:h | B4:h E5:h | E5:w |
+    C5:h F5:h | D5:h G5:h | E5:w | E5:w |
+
+    # --- Bridge (8 bars) --- emotional ---
+    A4:w | G4:w | A4:w | B4:w |
+    C5:w | B4:w | A4:w | B4:w |
+
+    # --- Final Chorus (8 bars) --- soaring ---
+    C5:h E5:h | D5:h G5:h |
+    G5:h E5:h | E5:w |
+    F5:h A5:h | G5:h E5:h |
+    E5:w | E5:w |
 
     # --- Outro (4 bars) ---
-    C3:w |
-    _:w |
-    _:w |
-    _:w |
+    C5:h _:h | B4:h _:h | _:w | _:w |
 }

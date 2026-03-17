@@ -1,0 +1,9 @@
+@tempo 60
+@time 4/4
+
+# Rain 升級版測試 — 從小雨到大雨
+track rainfall rain {
+    @duration 16bars
+    @param intensity 0.3
+    @param spatial_spread 0.6
+}

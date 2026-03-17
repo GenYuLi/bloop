@@ -1,0 +1,48 @@
+@tempo 72
+@time 4/4
+
+# WaterDrop 升級版測試 — 多模態氣泡 + 3 種表面
+# Water surface
+track drops_water water_drop {
+    @volume 0.8
+    @param surface_type 0.0
+    @param splash_amount 0.5
+    @param bubble_size 0.5
+
+    C5:q _:q E5:q _:q | G5:q _:q C6:q _:q |
+    A5:q _:h. | _:w |
+    D5:q _:q F5:q _:q | A5:q _:q D6:q _:q |
+    B5:q _:h. | _:w |
+
+    # 不同大小
+    C4:q _:q C5:q _:q | C6:q _:q C7:q _:q |
+    _:w | _:w |
+}
+
+# Wood surface
+track drops_wood water_drop {
+    @volume 0.8
+    @param surface_type 0.5
+    @param splash_amount 0.3
+
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+
+    C5:q _:q E5:q _:q | G5:q _:q C6:q _:q |
+    A5:q _:h. | _:w |
+}
+
+# Metal surface
+track drops_metal water_drop {
+    @volume 0.8
+    @param surface_type 1.0
+    @param splash_amount 0.6
+
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+
+    C5:q _:q E5:q _:q | G5:q _:q C6:q _:q |
+    A5:q _:h. | _:w |
+    D5:q _:q F5:q _:q |
+}

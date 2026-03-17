@@ -220,3 +220,24 @@ Pad 改進                      Phase 0: 研究
 - **注入前置強調不穩定閾值**：`PREEMPH_GAIN_DB` > ~11.3dB 時弦模型進入不穩定/爆炸狀態。安全最大值：+11.2dB。最終選擇 +10.0dB（保留安全餘量）。
 - **IIR 濾波器狀態累積**：若在 force==0 時跳過 biquad 處理，下一音符觸發時舊狀態殘留導致爆炸性瞬態。修正：始終處理 + note_on 時 reset。
 - **Tanh 失真測量干擾**：`(x×0.5).tanh()×2` 在振幅 1.0 時 THD=8%，人為拉高頻譜重心。改為 4× 餘量後測量可靠。
+
+---
+
+## 9. 未來計畫
+
+### Phase 3: 物理建模小提琴（計畫中）
+
+> 詳細設計：`docs/plans/2026-03-13-phys-violin-design.md`
+
+**動機**：現有 `BowedStringVoice` 僅 3 個 body resonance + 簡化摩擦曲線，聽起來不像真的小提琴。
+
+**核心思路**：複用 phys-core 已有原語（waveguide、modal、junction），新增 bow exciter（帶磁滯摩擦模型），加入 20+ body modes 和 4 弦 sympathetic coupling。
+
+| Sub-phase | 內容 | 複用 phys-core |
+|-----------|------|---------------|
+| 3A | Bow exciter + 單弦自激振盪 | waveguide, biquad |
+| 3B | Body resonator (20+ modes) + 完整音色 | modal, junction |
+| 3C | Vibrato + 4 弦耦合 + pizzicato | — |
+| 3D | 帶回 Bloop，替換 `bowed_string.rs` | phys-export |
+
+**成功指標**：主觀聽測「像小提琴」、單音 < 5% CPU、bow exciter 可複用於 cello/viola。

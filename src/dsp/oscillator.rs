@@ -40,6 +40,32 @@ impl Oscillator {
         self.phase = 0.0;
     }
 
+    /// Return the current phase (0.0..1.0).
+    #[inline]
+    pub fn phase(&self) -> f32 {
+        self.phase.fract()
+    }
+
+    /// Generate a square wave sample with pulse-width modulation and advance phase.
+    ///
+    /// `duty` is the duty cycle (0.0..1.0); 0.5 = standard square wave.
+    /// For non-Square waveforms, falls back to `next_sample()`.
+    #[inline]
+    pub fn next_sample_pwm(&mut self, duty: f32) -> f32 {
+        let value = if self.waveform == Waveform::Square {
+            if self.phase.fract() < duty { 1.0 } else { -1.0 }
+        } else {
+            return self.next_sample();
+        };
+
+        self.phase += self.frequency / self.sample_rate;
+        if self.phase >= 1.0 {
+            self.phase -= self.phase.floor();
+        }
+
+        value
+    }
+
     /// Generate the next sample and advance phase.
     #[inline]
     pub fn next_sample(&mut self) -> f32 {

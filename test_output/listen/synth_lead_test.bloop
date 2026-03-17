@@ -1,0 +1,30 @@
+@tempo 100
+@time 4/4
+
+# SynthLead 升級版測試 — filter envelope + velocity + PWM + portamento
+track lead synth_lead {
+    @volume 0.8
+    @param filter_env_amount 0.6
+    @param vel_to_filter 0.7
+    @param pwm_depth 0.4
+    @param portamento_time 0.3
+    @param filter_cutoff 3000
+
+    # 開場 — 展示 filter envelope sweep
+    C4:h E4:h | G4:h C5:h |
+    E5:q D5:q C5:q B4:q | A4:w |
+
+    # 展示 portamento 滑音 (連續音符)
+    C4:q E4:q G4:q C5:q | E5:q C5:q G4:q E4:q |
+    C4:h G4:h | C5:w |
+
+    # velocity 變化 — 從輕到重
+    E4:q@0.3 E4:q@0.5 E4:q@0.7 E4:q@0.9 |
+    G4:q@0.3 G4:q@0.5 G4:q@0.7 G4:q@0.9 |
+
+    # 快速音型展示 PWM
+    C5:e D5:e E5:e G5:e A5:e G5:e E5:e D5:e |
+    C5:e E5:e G5:e C6:e G5:e E5:e C5:e _:e |
+    A4:e C5:e E5:e A5:e E5:e C5:e A4:e _:e |
+    C5:w |
+}

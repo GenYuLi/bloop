@@ -2,145 +2,493 @@
 @time 4/4
 
 # Hopes and Dreams — Undertale (Toby Fox)
-# Arrangement for Bloop: synth lead, bass, pad, eguitar, violin, drums
-# Key: Ab major (Ab Bb C Db Eb F G)
+# Extended arrangement — Ab major
+# Instruments: synth lead, counter-melody synth, pad (5ths), bass, eguitar, violin, piano, drums
+# Structure: Intro(4) → Theme A(8) → Theme A'(8) → Theme B(8) → Bridge(4) → Climax(8) → Climax B(8) → Outro(4)
+# Total: 52 bars
 
-# ============================================================
-# Main melody — square wave synth lead
-# ============================================================
-track lead synth {
-    @volume 0.85
-    # Intro (2 bars rest)
-    _:8 |
+# ════════════════════════════════════════════════════════
+# LEAD — Main melody (SynthLead with tamed cutoff)
+# ════════════════════════════════════════════════════════
+track lead synth_lead {
+    @volume 0.70
+    @pan 0.0
+    @param filter_cutoff 3500
+    @param filter_env_amount 0.4
+    @param detune_cents 8
 
-    # Theme A — phrase 1 (bars 3-4)
+    # --- Intro (4 bars) — building anticipation ---
+    _:w | _:w |
+    Ab4:e _:e C5:e Eb5:e _:h |
+    _:w |
+
+    # --- Theme A phrase 1 (bars 5-8) ---
     Ab4:e _:e C5:e Eb5:e | Db5:e C5:e Bb4:e Ab4:e |
-
-    # Theme A — phrase 2 (bars 5-6)
     Ab4:e _:e C5:e Eb5:e | F5:e Eb5:e Db5:e C5:e |
 
-    # Theme A — phrase 3 (bars 7-8)
+    # --- Theme A phrase 2 (bars 9-12) ---
     Db5:e Eb5:e F5:e Ab5:e | F5:e Eb5:e Db5:q |
-
-    # Theme A — phrase 4 (bars 9-10)
     Eb5:e Db5:e C5:e Bb4:e | Ab4:h _:h |
 
-    # Theme B — higher register (bars 11-14)
+    # --- Theme A' (bars 13-20) — repeat with octave variation ---
+    Ab4:e _:e C5:e Eb5:e | Db5:e C5:e Bb4:e Ab4:e |
+    Ab4:e _:e C5:e Eb5:e | F5:e Eb5:e Db5:e C5:e |
+    Db5:e Eb5:e F5:e Ab5:e | Ab5:e F5:e Eb5:e Db5:e |
+    C5:e Db5:e Eb5:q | Ab4:h _:h |
+
+    # --- Theme B (bars 21-28) — higher, more intense ---
     Eb5:e F5:e Ab5:e F5:e | Eb5:e Db5:e C5:e Db5:e |
     Eb5:e F5:e Ab5:e Bb5:e | Ab5:q F5:e Eb5:e Db5:h |
+    C5:e Db5:e Eb5:e F5:e | Ab5:e Bb5:e Ab5:e F5:e |
+    Eb5:e F5:e Eb5:e Db5:e | C5:h _:h |
 
-    # Climax phrase (bars 15-18) — accented
+    # --- Bridge (bars 29-32) — tension build ---
+    _:h Eb5:e F5:e |
+    Ab5:e Bb5:e Ab5:e F5:e |
+    Eb5:e F5:e Ab5:e Bb5:e |
+    C6:h _:h |
+
+    # --- Climax A (bars 33-40) — full power ---
     C5:e! Eb5:e F5:e Ab5:e | Bb5:e! Ab5:e F5:e Eb5:e |
-    F5:e Ab5:e Bb5:e C6:e! | Ab5:w |
+    F5:e Ab5:e Bb5:e C6:e! | Ab5:h _:h |
+    C5:e! Eb5:e F5:e Ab5:e | Bb5:e! C6:e Bb5:e Ab5:e |
+    F5:e Ab5:e Bb5:e C6:e! | Eb6:h Db6:h |
+
+    # --- Climax B (bars 41-48) — soaring peak ---
+    C6:e! Bb5:e Ab5:e F5:e | Ab5:e Bb5:e C6:e! Eb6:e |
+    Db6:e C6:e Bb5:e Ab5:e | Bb5:h Ab5:h |
+    Eb5:e! F5:e Ab5:e Bb5:e | C6:e! Db6:e C6:e Bb5:e |
+    Ab5:e Bb5:e C6:e Eb6:e! | Ab5:w |
+
+    # --- Outro (bars 49-52) — resolve ---
+    Ab5:e _:e Eb5:e _:e C5:e _:e Eb5:e _:e |
+    Ab5:h _:h |
+    Ab4:e _:e C5:e Eb5:e | Ab5:w |
 }
 
-# ============================================================
-# Sub bass — saw wave bass synth
-# ============================================================
-track bass bass {
+# ════════════════════════════════════════════════════════
+# COUNTER MELODY — warm pad harmony (3rds/6ths)
+# ════════════════════════════════════════════════════════
+track counter pad {
+    @volume 0.30
+    @pan 0.2
+
+    # --- Intro (4 bars) ---
+    _:w | _:w | _:w | _:w |
+
+    # --- Theme A (bars 5-12) — 3rds below lead ---
+    _:w | _:w |
+    C5:e _:e Eb5:e Ab5:e | Db5:e C5:e Bb4:e Ab4:e |
+    F4:e Ab4:e Db5:e F5:e | Db5:e C5:e Bb4:q |
+    C5:e Bb4:e Ab4:e F4:e | Eb4:h _:h |
+
+    # --- Theme A' (bars 13-20) ---
+    C5:e _:e Eb5:e Ab5:e | F5:e Eb5:e Db5:e C5:e |
+    C5:e _:e Eb5:e Ab5:e | Ab5:e F5:e Bb4:e Ab4:e |
+    F4:e Ab4:e Db5:e F5:e | F5:e Db5:e C5:e Bb4:e |
+    Ab4:e Bb4:e C5:q | Eb4:h _:h |
+
+    # --- Theme B (bars 21-28) ---
+    C5:e Db5:e Eb5:e Db5:e | C5:e Bb4:e Ab4:e Bb4:e |
+    C5:e Db5:e Eb5:e F5:e | Eb5:q Db5:e C5:e Bb4:h |
+    Ab4:e Bb4:e C5:e Db5:e | Eb5:e F5:e Eb5:e Db5:e |
+    C5:e Db5:e C5:e Bb4:e | Ab4:h _:h |
+
+    # --- Bridge (bars 29-32) ---
+    _:w |
+    Eb5:e F5:e Eb5:e Db5:e |
+    C5:e Db5:e Eb5:e F5:e |
+    Ab5:h _:h |
+
+    # --- Climax A (bars 33-40) ---
+    Ab4:e! C5:e Db5:e Eb5:e | F5:e! Eb5:e Db5:e C5:e |
+    Db5:e Eb5:e F5:e Ab5:e! | Eb5:h _:h |
+    Ab4:e! C5:e Db5:e Eb5:e | F5:e! Ab5:e F5:e Eb5:e |
+    Db5:e Eb5:e F5:e Ab5:e! | C6:h Bb5:h |
+
+    # --- Climax B (bars 41-48) ---
+    Ab5:e! F5:e Eb5:e Db5:e | Eb5:e F5:e Ab5:e! C6:e |
+    Bb5:e Ab5:e F5:e Eb5:e | F5:h Eb5:h |
+    C5:e! Db5:e Eb5:e F5:e | Ab5:e! Bb5:e Ab5:e F5:e |
+    Eb5:e F5:e Ab5:e C6:e! | Eb5:w |
+
+    # --- Outro (bars 49-52) ---
+    Eb5:e _:e C5:e _:e Ab4:e _:e C5:e _:e |
+    Eb5:h _:h |
+    _:w | Eb5:w |
+}
+
+# ════════════════════════════════════════════════════════
+# PAD — 5th-rich chords (root + 5th voicings)
+# ════════════════════════════════════════════════════════
+track harmony pad {
+    @volume 0.65
+    @pan 0.0
+
+    # --- Intro (4 bars) Ab-Eb-Db-Eb ---
+    Ab3:w | Eb3:w | Db3:w | Eb3:w |
+
+    # --- Theme A (bars 5-12) I-V-vi-IV ---
+    Ab3:w | Eb3:w | Ab3:w | Eb3:w |
+    Db3:w | Eb3:w | Db3:w | Ab3:w |
+
+    # --- Theme A' (bars 13-20) ---
+    Ab3:w | Eb3:w | Ab3:w | Eb3:w |
+    Db3:w | Eb3:w | Db3:w | Ab3:w |
+
+    # --- Theme B (bars 21-28) Ab-Db-Eb-Db ---
+    Ab3:w | Db3:w | Eb3:w | Db3:h Eb3:h |
+    Ab3:w | Db3:w | Eb3:w | Ab3:w |
+
+    # --- Bridge (bars 29-32) ---
+    Db3:w | Eb3:w | Db3:w | Eb3:w |
+
+    # --- Climax A (bars 33-40) ---
+    Ab3:w | Db3:w | Eb3:w | Ab3:w |
+    Ab3:w | Db3:w | Eb3:w | Ab3:w |
+
+    # --- Climax B (bars 41-48) ---
+    Ab3:w | Eb3:w | Db3:w | Eb3:w |
+    Ab3:w | Db3:w | Eb3:w | Ab3:w |
+
+    # --- Outro (bars 49-52) ---
+    Ab3:w | Eb3:w | Db3:w | Ab3:w |
+}
+
+# ════════════════════════════════════════════════════════
+# PAD 5TH — plays the 5th of each chord for fuller sound
+# ════════════════════════════════════════════════════════
+track fifth pad {
+    @volume 0.4
+    @pan 0.15
+
+    # --- Intro (4 bars) ---
+    Eb4:w | Bb3:w | Ab3:w | Bb3:w |
+
+    # --- Theme A (bars 5-12) ---
+    Eb4:w | Bb3:w | Eb4:w | Bb3:w |
+    Ab3:w | Bb3:w | Ab3:w | Eb4:w |
+
+    # --- Theme A' (bars 13-20) ---
+    Eb4:w | Bb3:w | Eb4:w | Bb3:w |
+    Ab3:w | Bb3:w | Ab3:w | Eb4:w |
+
+    # --- Theme B (bars 21-28) ---
+    Eb4:w | Ab3:w | Bb3:w | Ab3:h Bb3:h |
+    Eb4:w | Ab3:w | Bb3:w | Eb4:w |
+
+    # --- Bridge (bars 29-32) ---
+    Ab3:w | Bb3:w | Ab3:w | Bb3:w |
+
+    # --- Climax A (bars 33-40) ---
+    Eb4:w | Ab3:w | Bb3:w | Eb4:w |
+    Eb4:w | Ab3:w | Bb3:w | Eb4:w |
+
+    # --- Climax B (bars 41-48) ---
+    Eb4:w | Bb3:w | Ab3:w | Bb3:w |
+    Eb4:w | Ab3:w | Bb3:w | Eb4:w |
+
+    # --- Outro (bars 49-52) ---
+    Eb4:w | Bb3:w | Ab3:w | Eb4:w |
+}
+
+# ════════════════════════════════════════════════════════
+# BASS — driving eighth-note bass
+# ════════════════════════════════════════════════════════
+track bass bass_guitar {
     @volume 0.7
-    # Intro + Theme A (bars 1-10): Ab-Eb-Fm-Db progression
-    [: Ab2:h Ab2:h | Eb2:h Eb2:h :] x2
-    Db2:h Db2:h | Eb2:h Eb2:h |
+    @pan 0.0
+
+    # --- Intro (4 bars) — half notes ---
+    Ab2:h Ab2:h | Eb2:h Eb2:h | Db2:h Db2:h | Eb2:h Eb2:h |
+
+    # --- Theme A (bars 5-12) ---
     Ab2:h Ab2:h | Eb2:h Eb2:h |
+    Ab2:h Ab2:h | Eb2:h Eb2:h |
+    Db2:h Db2:h | Eb2:h Eb2:h |
     Db2:h Db2:h | Ab2:h Ab2:h |
 
-    # Theme B (bars 11-14)
+    # --- Theme A' (bars 13-20) — eighth note pulse ---
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+
+    # --- Theme B (bars 21-28) ---
     Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
     Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
     Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
     Db2:h Eb2:h |
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+    Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:h Ab2:h |
 
-    # Climax (bars 15-18)
+    # --- Bridge (bars 29-32) ---
+    Db2:e Db2:e _:e Db2:e Db2:e Db2:e _:e Db2:e |
+    Eb2:e Eb2:e _:e Eb2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
+    Eb2:q Eb2:q Eb2:q Eb2:q |
+
+    # --- Climax A (bars 33-40) ---
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e _:e Ab2:e Ab2:e Ab2:e _:e Ab2:e |
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Ab2:e Ab2:e Ab2:e Ab2:e Ab2:e Ab2:e Ab2:e Ab2:e |
+
+    # --- Climax B (bars 41-48) ---
+    Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
+    Eb2:e Eb2:e _:e Eb2:e Ab2:e Ab2:e _:e Ab2:e |
+    Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
+    Eb2:h Ab2:h |
     Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
     Db2:e Db2:e _:e Db2:e Eb2:e Eb2:e _:e Eb2:e |
     Ab2:e Ab2:e _:e Ab2:e Eb2:e Eb2:e _:e Eb2:e |
     Ab2:w |
+
+    # --- Outro (bars 49-52) ---
+    Ab2:h Eb2:h | Db2:h Eb2:h | Ab2:h _:h | Ab2:w |
 }
 
-# ============================================================
-# Pad — lush saw pad for harmonic foundation
-# ============================================================
-track harmony pad {
+# ════════════════════════════════════════════════════════
+# PIANO — arpeggiated chords with 5ths
+# ════════════════════════════════════════════════════════
+track keys phys_piano {
     @volume 0.6
-    # Intro (bars 1-2) — chords at octave 3 for warmth
-    Ab3:w | Eb3:w |
+    @pan -0.15
 
-    # Theme A chords (bars 3-10): I-V-IV-V
-    [: Ab3:w | Eb3:w :] x2
-    Db3:w | Eb3:w |
-    Ab3:w | Eb3:w |
+    # --- Intro (4 bars) — Undertale-style arpeggios ---
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
+    Db3:e Ab3:e Db4:e Ab3:e Db3:e Ab3:e Db4:e Ab3:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
 
-    # Theme B (bars 11-14)
-    Ab3:w | Db3:w |
-    Eb3:w | Db3:h Eb3:h |
+    # --- Theme A (bars 5-12) ---
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
+    Db3:e Ab3:e Db4:e Ab3:e Db3:e Ab3:e Db4:e Ab3:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
+    Db3:e Ab3:e Db4:e Ab3:e Db3:e Ab3:e Db4:e Ab3:e |
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
 
-    # Climax (bars 15-18)
-    Ab3:w | Db3:w |
-    Eb3:w | Ab3:w |
+    # --- Theme A' (bars 13-20) ---
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+
+    # --- Theme B (bars 21-28) ---
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Db3:e F3:e Ab3:e Eb3:e G3:e Bb3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
+
+    # --- Bridge (bars 29-32) ---
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Db3:e F3:e Ab3:e Db4:e Eb3:e G3:e Bb3:e Eb4:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e Eb3:e Bb3:e Eb4:e Bb3:e |
+
+    # --- Climax A (bars 33-40) — fuller chords ---
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+
+    # --- Climax B (bars 41-48) ---
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+    Db3:e F3:e Ab3:e Db4:e Ab3:e F3:e Db3:e F3:e |
+    Eb3:e G3:e Bb3:e Eb4:e Bb3:e G3:e Eb3:e G3:e |
+    Ab3:e C4:e Eb4:e Ab4:e Eb4:e C4:e Ab3:e C4:e |
+
+    # --- Outro (bars 49-52) ---
+    Ab3:e Eb4:e Ab4:e Eb4:e Ab3:e Eb4:e Ab4:e Eb4:e |
+    Eb3:e Bb3:e Eb4:e Bb3:e _:h |
+    Db3:e Ab3:e Db4:e Ab3:e _:h |
+    Ab3:w |
 }
 
-# ============================================================
-# Drums — driving beat
-# ============================================================
-track beat drums {
-    @volume 0.8
-    # Intro (bars 1-2, hi-hat only build-in)
-    _ _ _ _ H H H H |
-    H H H H H H H H |
-
-    # Theme A (bars 3-10) — repeated pattern
-    [: K H S H K H S H | K H S H K K S H :] x4
-
-    # Theme B (bars 11-14, more energy)
-    K H S H K K S H | K H S H K H S H |
-    K H S H K K S H | K K S H K K S C |
-
-    # Climax (bars 15-18, crash accents)
-    C! H S H K K S H | K H S H K K S H |
-    C! H S H K K S H | K _ K _ K _ K C! |
-}
-
-# ============================================================
-# Electric guitar — power chord stabs in Theme B and Climax
-# ============================================================
+# ════════════════════════════════════════════════════════
+# ELECTRIC GUITAR — power chord stabs
+# ════════════════════════════════════════════════════════
 track power eguitar {
-    @volume 0.75
-    # Silent through intro + Theme A (bars 1-10)
-    _:40 |
+    @volume 0.45
+    @pan -0.25
+    @param amp_gain 0.4
 
-    # Theme B — staccato power chord stabs (bars 11-14)
+    # --- Intro + Theme A (bars 1-12) — silent ---
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+    _:w | _:w | _:w | _:w |
+
+    # --- Theme A' (bars 13-20) — soft chord hits ---
+    Ab4:e _:e _:e Ab4:e _:e _:e Ab4:e _:e |
+    Eb4:e _:e _:e Eb4:e _:e _:e Eb4:e _:e |
+    Ab4:e _:e _:e Ab4:e _:e _:e Ab4:e _:e |
+    Eb4:e _:e _:e Eb4:e _:e _:e Eb4:e _:e |
+    Db4:e _:e _:e Db4:e _:e _:e Db4:e _:e |
+    Eb4:e _:e _:e Eb4:e _:e _:e Eb4:e _:e |
+    Db4:e _:e _:e Db4:e _:e _:e Db4:e _:e |
+    Ab4:e _:e _:e Ab4:e _:e _:e Ab4:e _:e |
+
+    # --- Theme B (bars 21-28) — staccato stabs ---
     [: Ab4:e _:e Ab4:e _:e :] x2 |
     [: Db4:e _:e Db4:e _:e :] x2 |
     [: Eb4:e _:e Eb4:e _:e :] x2 |
     Db4:q Eb4:q Db4:q Eb4:q |
+    [: Ab4:e _:e Ab4:e _:e :] x2 |
+    [: Db4:e _:e Db4:e _:e :] x2 |
+    [: Eb4:e _:e Eb4:e _:e :] x2 |
+    Ab4:q _:q Ab4:q _:q |
 
-    # Climax — sustained power (bars 15-18)
+    # --- Bridge (bars 29-32) ---
+    Db4:q _:q Db4:q _:q |
+    Eb4:q _:q Eb4:q _:q |
+    Db4:e _:e Eb4:e _:e Db4:e _:e Eb4:e _:e |
+    Eb4:q Eb4:q Eb4:q Eb4:q |
+
+    # --- Climax A (bars 33-40) — full power ---
+    Ab4:e Ab4:e _:e Ab4:e _:e Ab4:e Ab4:e _:e |
+    Db4:e Db4:e _:e Db4:e _:e Eb4:e Eb4:e _:e |
+    Ab4:e Ab4:e _:e Ab4:e _:e Eb4:e Eb4:e _:e |
+    Ab4:e Ab4:e _:e Ab4:e _:e Ab4:e Ab4:e _:e |
     Ab4:e Ab4:e _:e Ab4:e _:e Ab4:e Ab4:e _:e |
     Db4:e Db4:e _:e Db4:e _:e Eb4:e Eb4:e _:e |
     Ab4:e Ab4:e _:e Ab4:e _:e Eb4:e Eb4:e _:e |
     Ab4:w |
+
+    # --- Climax B (bars 41-48) ---
+    Ab4:e Ab4:e _:e Ab4:e Eb4:e Eb4:e _:e Eb4:e |
+    Eb4:e Eb4:e _:e Eb4:e Ab4:e Ab4:e _:e Ab4:e |
+    Db4:e Db4:e _:e Db4:e Eb4:e Eb4:e _:e Eb4:e |
+    Eb4:h Ab4:h |
+    Ab4:e Ab4:e _:e Ab4:e Eb4:e Eb4:e _:e Eb4:e |
+    Db4:e Db4:e _:e Db4:e Eb4:e Eb4:e _:e Eb4:e |
+    Ab4:e Ab4:e _:e Ab4:e Eb4:e Eb4:e _:e Eb4:e |
+    Ab4:w |
+
+    # --- Outro (bars 49-52) ---
+    Ab4:h _:h | Eb4:h _:h | _:w | Ab4:w |
 }
 
-# ============================================================
-# Strings — violin/bowed strings for emotional depth
-# ============================================================
+# ════════════════════════════════════════════════════════
+# VIOLIN — sustained emotional lines
+# ════════════════════════════════════════════════════════
 track strings violin {
-    @volume 0.65
-    # Silent through intro (bars 1-2)
-    _:8 |
+    @volume 0.50
+    @pan 0.25
 
-    # Theme A — long sustained notes (bars 3-10)
-    Eb5:w | Bb4:w |
-    Eb5:w | C5:w |
-    F5:w | Eb5:w |
-    Eb5:w | Bb4:w |
+    # --- Intro (4 bars) ---
+    _:w | _:w | _:w | _:w |
 
-    # Theme B — more active (bars 11-14)
+    # --- Theme A (bars 5-12) — long sustained harmony ---
+    Eb5:w | Bb4:w | Eb5:w | C5:w |
+    F5:w | Eb5:w | F5:w | Eb5:w |
+
+    # --- Theme A' (bars 13-20) ---
+    Eb5:w | Bb4:w | Eb5:w | C5:w |
+    Ab4:w | Bb4:w | Ab4:w | C5:w |
+
+    # --- Theme B (bars 21-28) — more active ---
     C5:h Eb5:h | F5:h Ab5:h |
     Bb5:h Ab5:h | F5:h Eb5:h |
+    C5:h Eb5:h | F5:h Ab5:h |
+    Bb5:h Ab5:h | Eb5:w |
 
-    # Climax — soaring high register (bars 15-18)
-    Ab5:h@0.9 C6:h@0.9 | Db6:h@0.95 C6:h@0.9 |
-    Bb5:h@0.85 Ab5:h@0.8 | Ab5:w |
+    # --- Bridge (bars 29-32) ---
+    Ab4:h Db5:h | Eb5:h Bb5:h |
+    Ab5:h F5:h | Bb5:w |
+
+    # --- Climax A (bars 33-40) — soaring ---
+    Ab5:h C6:h | Db6:h C6:h |
+    Bb5:h Ab5:h | Ab5:w |
+    Ab5:h C6:h | Db6:h Eb6:h |
+    C6:h Bb5:h | Ab5:w |
+
+    # --- Climax B (bars 41-48) ---
+    Eb6:h Db6:h | C6:h Bb5:h |
+    Ab5:h F5:h | Bb5:h Ab5:h |
+    Eb5:h Ab5:h | Db6:h C6:h |
+    Bb5:h Ab5:h | Ab5:w |
+
+    # --- Outro (bars 49-52) ---
+    Eb5:h C5:h | Bb4:h _:h | Ab4:h _:h | Ab4:w |
+}
+
+# ════════════════════════════════════════════════════════
+# DRUMS — driving beat with energy build
+# ════════════════════════════════════════════════════════
+track beat drums {
+    @volume 0.8
+    @pan 0.0
+
+    # --- Intro (4 bars) — hi-hat buildup ---
+    _:w |
+    _ _ _ _ H H H H |
+    H H H H H H H H |
+    H H H H H H H H |
+
+    # --- Theme A (bars 5-12) ---
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+    K H S H K H S H | K H S H K K S H |
+
+    # --- Theme A' (bars 13-20) — busier ---
+    K H S H K K S H | K H S H K H S H |
+    K H S H K K S H | K H S H K H S H |
+    K H S H K K S H | K H S H K K S H |
+    K H S H K K S H | K K S H K K S C |
+
+    # --- Theme B (bars 21-28) --- more energy ---
+    K H S H K K S H | K H S H K H S H |
+    K H S H K K S H | K K S H K K S C |
+    K H S H K K S H | K H S H K H S H |
+    K H S H K K S H | K K S H K K S C |
+
+    # --- Bridge (bars 29-32) — tension build ---
+    K _ S _ K _ S _ | K K S _ K K S _ |
+    K K S K K K S K | K K K K S S S S |
+
+    # --- Climax A (bars 33-40) — crash accents ---
+    C! H S H K K S H | K H S H K K S H |
+    C! H S H K K S H | K H S H K K S C |
+    C! H S H K K S H | K H S H K K S H |
+    C! H S H K K S H | K _ K _ K _ K C! |
+
+    # --- Climax B (bars 41-48) --- peak energy ---
+    C! H S H K K S H | K H S H K K S H |
+    C! H S H K K S H | K H S H K K S C |
+    C! H S H K K S H | K H S H K K S H |
+    C! H S H K K S H | K _ K _ K _ K C! |
+
+    # --- Outro (bars 49-52) — winding down ---
+    K H S H K H S H | K _ S _ _ _ _ _ |
+    K _ _ _ _ _ _ _ | _:w |
 }
