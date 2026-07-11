@@ -14,8 +14,10 @@ use phys_piano::piano::params_for_note;
 /// Number of calibrated dimensions. The design doc's 11-dim vector
 /// included Stulov α/β, which the hammer model does not yet have
 /// (master plan §2.2) — those join in Phase P1 if attack diagnosis
-/// demands them.
-pub const NUM_PARAMS: usize = 9;
+/// demands them. Dim 9 (preemph gain) was added when C1 diagnosis showed
+/// the Hertzian force pulse leaves partial 5 at −47 dB: attack brightness
+/// needs its own identifiable knob.
+pub const NUM_PARAMS: usize = 10;
 
 /// Scale of the soft out-of-bounds penalty added by `clamp_penalty`.
 const CLAMP_PENALTY_SCALE: f64 = 100.0;
@@ -85,6 +87,12 @@ pub const PARAM_SPECS: [ParamSpec; NUM_PARAMS] = [
         hi: 10.0,
         log_scale: true,
     },
+    ParamSpec {
+        name: "preemph_gain_db",
+        lo: 0.0,
+        hi: 40.0,
+        log_scale: false,
+    },
 ];
 
 /// Map a normalized vector (clamped to [0,1]) to physical values.
@@ -144,6 +152,7 @@ pub fn to_note_params(phys: &[f64; NUM_PARAMS], midi: u8, f0_ref: f64) -> (Coupl
     params.string_params.b2_damping = phys[5];
     params.detune_cents = phys[6];
     params.bridge_ratio = phys[7];
+    params.preemph_gain_db = phys[9];
     (params, phys[8])
 }
 
@@ -165,7 +174,7 @@ mod tests {
 
     #[test]
     fn encode_decode_roundtrip() {
-        let x = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+        let x = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.35];
         let back = encode(&decode(&x));
         for (a, b) in x.iter().zip(&back) {
             assert_relative_eq!(a, b, epsilon = 1e-12);
@@ -174,7 +183,7 @@ mod tests {
 
     #[test]
     fn out_of_range_is_clamped_and_penalized() {
-        let x = [1.5, -0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+        let x = [1.5, -0.2, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
         let phys = decode(&x);
         assert_relative_eq!(phys[0], PARAM_SPECS[0].hi, max_relative = 1e-12);
         assert_relative_eq!(phys[1], PARAM_SPECS[1].lo, max_relative = 1e-12);

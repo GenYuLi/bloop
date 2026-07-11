@@ -58,6 +58,12 @@ pub struct CoupledParams {
     /// Bridge impedance ratio Z_bridge / Z_string. Controls how fast the
     /// in-phase mode drains through the bridge (prompt decay rate).
     pub bridge_ratio: f64,
+    /// Injection pre-emphasis gain in dB (see `PREEMPH_GAIN_DB` docs):
+    /// compensates the Hertzian force pulse's bandwidth limit. The pure
+    /// contact-time rolloff leaves partial 5 at C4 ~47 dB below the
+    /// fundamental — far duller than any real piano — so this gain is a
+    /// primary calibration dimension for attack brightness.
+    pub preemph_gain_db: f64,
 }
 
 /// Injection pre-emphasis gain in dB.
@@ -73,8 +79,9 @@ pub struct CoupledParams {
 /// Unlike an output EQ, injection pre-emphasis is physically motivated:
 /// it models the real piano hammer felt's non-uniform stiffness frequency
 /// response, which naturally provides more HF content than the Hertzian
-/// model predicts.
-const PREEMPH_GAIN_DB: f64 = 10.0;
+/// model predicts. Default only — `CoupledParams::preemph_gain_db` is a
+/// calibration dimension.
+pub const DEFAULT_PREEMPH_GAIN_DB: f64 = 10.0;
 
 /// One piano key: hammer + coupled unison strings.
 #[derive(Debug, Clone)]
@@ -139,7 +146,7 @@ impl CoupledStrings {
         // by ~+7dB (shelf midpoint), 3rd harmonic onward by the full +14dB.
         let preemph = {
             let shelf_freq = (2.0 * params.string_params.fundamental_hz).min(sample_rate * 0.45);
-            let a = 10.0_f64.powf(PREEMPH_GAIN_DB / 40.0);
+            let a = 10.0_f64.powf(params.preemph_gain_db / 40.0);
             let a_sqrt = a.sqrt();
             let w0 = 2.0 * std::f64::consts::PI * shelf_freq / sample_rate;
             let cos_w0 = w0.cos();
@@ -286,6 +293,7 @@ mod tests {
             has_damper: true,
             detune_cents: DEFAULT_UNISON_DETUNE_CENTS,
             bridge_ratio: DEFAULT_BRIDGE_IMPEDANCE_RATIO,
+            preemph_gain_db: DEFAULT_PREEMPH_GAIN_DB,
         }
     }
 
@@ -354,6 +362,7 @@ mod tests {
             has_damper: true,
             detune_cents: DEFAULT_UNISON_DETUNE_CENTS,
             bridge_ratio: DEFAULT_BRIDGE_IMPEDANCE_RATIO,
+            preemph_gain_db: DEFAULT_PREEMPH_GAIN_DB,
         };
         let mut cs = CoupledStrings::new(&params, 44100.0);
         cs.note_on(80);

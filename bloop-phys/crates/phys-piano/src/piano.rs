@@ -54,6 +54,7 @@ pub fn params_for_note(midi: u8) -> CoupledParams {
         has_damper: has_damper(midi),
         detune_cents: crate::coupled_strings::DEFAULT_UNISON_DETUNE_CENTS,
         bridge_ratio: crate::coupled_strings::DEFAULT_BRIDGE_IMPEDANCE_RATIO,
+        preemph_gain_db: crate::coupled_strings::DEFAULT_PREEMPH_GAIN_DB,
     }
 }
 

@@ -16,14 +16,14 @@
 //! - [`modal`]: Parallel resonator bank for soundboard/body
 
 // Phase A: primitives
-pub mod delay_line;
 pub mod allpass;
 pub mod biquad;
+pub mod delay_line;
 
 // Phase B: waveguide components
-pub mod waveguide;
-pub mod junction;
 pub mod exciter;
+pub mod junction;
+pub mod waveguide;
 
 // Phase C: body modeling
 pub mod modal;

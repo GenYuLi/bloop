@@ -14,6 +14,83 @@
 /// Higher B coefficients (treble strings) need more stages.
 const MAX_DISPERSION_STAGES: usize = 32;
 
+/// Design grid for `design_for_b` (negative coefficients = stiff-string
+/// phase lag pattern). Construction-time cost: ~1k candidates.
+const DESIGN_COEFF_MIN: f64 = -0.90;
+const DESIGN_COEFF_MAX: f64 = -0.05;
+const DESIGN_COEFF_STEP: f64 = 0.025;
+
+/// Partials the design aligns to the stiff-string targets. Low partials
+/// dominate pitch perception; beyond ~12 the single-coefficient chain
+/// cannot follow the quadratic stretch anyway.
+const DESIGN_MAX_PARTIALS: usize = 12;
+
+/// Ignore target partials above this fraction of Nyquist.
+const DESIGN_NYQUIST_FRACTION: f64 = 0.85;
+
+/// Reject designs whose group delay at f0 eats more than this fraction of
+/// the loop (the delay line could no longer compensate).
+const DESIGN_MAX_DELAY_FRACTION: f64 = 0.7;
+
+/// Phase delay in samples of one allpass stage at normalized frequency ω.
+///
+/// Half-angle form of arg H(e^jω) for H = (a + z⁻¹)/(1 + a·z⁻¹):
+/// continuous over ω ∈ (0, π), no unwrapping needed.
+fn stage_phase_delay(a: f64, omega: f64) -> f64 {
+    if omega <= 0.0 {
+        // ω → 0 limit equals the DC group delay.
+        return (1.0 - a) / (1.0 + a);
+    }
+    let (s, c) = (omega / 2.0).sin_cos();
+    let phase = f64::atan2((a - 1.0) * s, (a + 1.0) * c) - f64::atan2((1.0 - a) * s, (1.0 + a) * c);
+    -phase / omega
+}
+
+/// Group delay in samples of one allpass stage at normalized frequency ω.
+fn stage_group_delay(a: f64, omega: f64) -> f64 {
+    let denom = 1.0 + 2.0 * a * omega.cos() + a * a;
+    if denom.abs() < 1e-12 {
+        return 0.0;
+    }
+    (1.0 - a * a) / denom
+}
+
+/// Mean squared cents error between the loop's predicted resonances and
+/// the stiff-string targets, for an `n`-stage chain with coefficient `a`.
+/// Mirrors `StiffString`'s construction: the delay line is shortened by
+/// the chain's group delay at f0, then resonance k satisfies
+/// ω·L + n·φ(ω) = 2πk (phase delay), solved by fixed-point iteration.
+fn alignment_error(
+    a: f64,
+    n: usize,
+    b_coeff: f64,
+    fundamental_hz: f64,
+    sample_rate: f64,
+    loop_delay: f64,
+    k_max: usize,
+) -> f64 {
+    let omega0 = 2.0 * std::f64::consts::PI * fundamental_hz / sample_rate;
+    let gd0 = n as f64 * stage_group_delay(a, omega0);
+    if gd0 > DESIGN_MAX_DELAY_FRACTION * loop_delay {
+        return f64::INFINITY;
+    }
+    let compensated = loop_delay - gd0;
+
+    let mut err = 0.0;
+    for k in 1..=k_max {
+        let target = k as f64 * fundamental_hz * (1.0 + b_coeff * (k * k) as f64).sqrt();
+        let mut fhat = target;
+        for _ in 0..6 {
+            let omega = 2.0 * std::f64::consts::PI * fhat / sample_rate;
+            let tp = n as f64 * stage_phase_delay(a, omega);
+            fhat = k as f64 * sample_rate / (compensated + tp);
+        }
+        let cents = 1200.0 * (fhat / target).log2();
+        err += cents * cents;
+    }
+    err / k_max as f64
+}
+
 /// First-order allpass filter.
 ///
 /// Phase-only: |H(e^jω)| = 1 for all ω.
@@ -100,30 +177,63 @@ impl AllpassChain {
     /// - `b_coeff`: Inharmonicity coefficient B = π²Ed⁴/(64TL²)
     /// - `fundamental_hz`: Fundamental frequency of the string
     /// - `sample_rate`: Sample rate in Hz
-    pub fn design_for_b(b_coeff: f64, _fundamental_hz: f64, _sample_rate: f64) -> Self {
-        if b_coeff < 1e-8 {
+    pub fn design_for_b(b_coeff: f64, fundamental_hz: f64, sample_rate: f64) -> Self {
+        if b_coeff < 1e-8 || fundamental_hz <= 0.0 {
             return Self { stages: vec![] };
         }
 
-        // Number of stages: use modest counts that produce subtle
-        // dispersion without massive group delay.
-        // Piano range: B ∈ [0.0001, 0.1]
-        //   Bass (B~0.0001): 1 stage
-        //   Mid  (B~0.001):  2 stages
-        //   Treble (B~0.05): 6-8 stages
-        let num_stages = (b_coeff.sqrt() * 80.0).round() as usize;
-        let num_stages = num_stages.clamp(0, MAX_DISPERSION_STAGES);
-
-        if num_stages == 0 {
+        // Numerical design (construction-time only, not hot path): grid
+        // search (coefficient, stage count), scoring each candidate by how
+        // closely the loop's predicted resonances land on the stiff-string
+        // targets f_k = k·f0·√(1 + B·k²). This replaces a hand heuristic
+        // that delivered ~1.5% of the required group-delay swing at C4
+        // (measured B ≈ 0 for any parameter — C1 gate failure 2026-07-11).
+        let stretch = |k: f64| k * fundamental_hz * (1.0 + b_coeff * k * k).sqrt();
+        let mut k_max = 1usize;
+        while k_max < DESIGN_MAX_PARTIALS
+            && stretch((k_max + 1) as f64) < DESIGN_NYQUIST_FRACTION * sample_rate / 2.0
+        {
+            k_max += 1;
+        }
+        if k_max < 3 {
             return Self { stages: vec![] };
         }
+        let loop_delay = sample_rate / fundamental_hz;
 
-        // Coefficient: moderate value for subtle dispersion.
-        // Higher |coeff| = more group delay variation across frequency.
-        // Keep |coeff| ≤ 0.5 to avoid massive group delay at DC.
-        let coeff = -(b_coeff.sqrt() * 5.0).min(0.5);
+        let empty_err = alignment_error(
+            0.0,
+            0,
+            b_coeff,
+            fundamental_hz,
+            sample_rate,
+            loop_delay,
+            k_max,
+        );
+        let mut best = (empty_err, 0.0_f64, 0usize);
+        let steps = ((DESIGN_COEFF_MAX - DESIGN_COEFF_MIN) / DESIGN_COEFF_STEP).round() as usize;
+        for i in 0..=steps {
+            let a = DESIGN_COEFF_MIN + i as f64 * DESIGN_COEFF_STEP;
+            for n in 1..=MAX_DISPERSION_STAGES {
+                let err = alignment_error(
+                    a,
+                    n,
+                    b_coeff,
+                    fundamental_hz,
+                    sample_rate,
+                    loop_delay,
+                    k_max,
+                );
+                if err < best.0 {
+                    best = (err, a, n);
+                }
+            }
+        }
 
-        Self::new(coeff, num_stages)
+        if best.2 == 0 {
+            Self { stages: vec![] }
+        } else {
+            Self::new(best.1, best.2)
+        }
     }
 
     /// Compute group delay at a given frequency (in samples).
@@ -243,7 +353,10 @@ mod tests {
         // C4 piano: B ≈ 0.0012
         let chain = AllpassChain::design_for_b(0.0012, 261.63, 44100.0);
         // Should have some stages for this B value
-        assert!(chain.num_stages() > 0, "expected dispersion stages for B=0.0012");
+        assert!(
+            chain.num_stages() > 0,
+            "expected dispersion stages for B=0.0012"
+        );
         assert!(chain.num_stages() <= MAX_DISPERSION_STAGES);
         // Coefficient should be negative
         if let Some(c) = chain.coeff() {

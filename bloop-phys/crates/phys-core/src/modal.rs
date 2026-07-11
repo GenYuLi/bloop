@@ -127,9 +127,21 @@ mod tests {
     #[test]
     fn test_multi_mode_sums() {
         let modes = [
-            ModeParams { freq: 100.0, q: 20.0, gain: 1.0 },
-            ModeParams { freq: 200.0, q: 15.0, gain: 0.5 },
-            ModeParams { freq: 300.0, q: 10.0, gain: 0.3 },
+            ModeParams {
+                freq: 100.0,
+                q: 20.0,
+                gain: 1.0,
+            },
+            ModeParams {
+                freq: 200.0,
+                q: 15.0,
+                gain: 0.5,
+            },
+            ModeParams {
+                freq: 300.0,
+                q: 10.0,
+                gain: 0.3,
+            },
         ];
         let mut bank = ModalBank::new(&modes, 44100.0);
         assert_eq!(bank.num_modes(), 3);
@@ -142,11 +154,19 @@ mod tests {
     #[test]
     fn test_high_q_rings_longer_than_low_q() {
         let mut high_q = ModalBank::new(
-            &[ModeParams { freq: 440.0, q: 100.0, gain: 1.0 }],
+            &[ModeParams {
+                freq: 440.0,
+                q: 100.0,
+                gain: 1.0,
+            }],
             44100.0,
         );
         let mut low_q = ModalBank::new(
-            &[ModeParams { freq: 440.0, q: 5.0, gain: 1.0 }],
+            &[ModeParams {
+                freq: 440.0,
+                q: 5.0,
+                gain: 1.0,
+            }],
             44100.0,
         );
 
@@ -178,7 +198,11 @@ mod tests {
 
     #[test]
     fn test_reset_silences() {
-        let modes = [ModeParams { freq: 440.0, q: 50.0, gain: 1.0 }];
+        let modes = [ModeParams {
+            freq: 440.0,
+            q: 50.0,
+            gain: 1.0,
+        }];
         let mut bank = ModalBank::new(&modes, 44100.0);
 
         bank.process_one(1.0);
@@ -194,11 +218,19 @@ mod tests {
     #[test]
     fn test_gain_scales_output() {
         let mut gain1 = ModalBank::new(
-            &[ModeParams { freq: 440.0, q: 20.0, gain: 1.0 }],
+            &[ModeParams {
+                freq: 440.0,
+                q: 20.0,
+                gain: 1.0,
+            }],
             44100.0,
         );
         let mut gain05 = ModalBank::new(
-            &[ModeParams { freq: 440.0, q: 20.0, gain: 0.5 }],
+            &[ModeParams {
+                freq: 440.0,
+                q: 20.0,
+                gain: 0.5,
+            }],
             44100.0,
         );
 

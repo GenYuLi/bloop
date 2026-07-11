@@ -187,8 +187,12 @@ impl StiffString {
         let lower_int_len = lower_frac_delay.floor() as usize;
 
         let delay_length = upper_len + lower_int_len;
-        let strike_index = ((strike_ratio * delay_length as f64).round() as usize)
-            .clamp(1, delay_length.saturating_sub(1).max(1));
+        // The loop delay covers a full round trip = TWO string lengths, so
+        // a physical position of x·L maps to x·(loop/2) samples along a
+        // rail. Scaling by the full loop doubles the effective strike
+        // position (a 1/8 strike combs partial 4 instead of partial 8).
+        let strike_index = ((strike_ratio * delay_length as f64 / 2.0).round() as usize)
+            .clamp(1, upper_len.saturating_sub(1).max(1));
 
         // Nut-end lowpass (2 cascaded biquads = 4th order, -24dB/oct).
         // Models distributed damping at the string termination.
@@ -343,14 +347,17 @@ mod tests {
     fn test_string_creation_c4() {
         let params = StringParams::for_midi_note(60); // C4
         let string = StiffString::new(params, 44100.0, 0.125);
-        // C4 = 261.63 Hz, delay ≈ 44100/261.63 ≈ 168 samples
+        // C4 loop ≈ 168 samples, but the dispersion chain now carries a
+        // large share of it (realized inharmonicity needs ~80 samples of
+        // group delay at table B); the rails keep the remainder.
         assert!(
-            string.delay_length() > 100 && string.delay_length() < 250,
+            string.delay_length() > 40 && string.delay_length() < 250,
             "delay_length = {}",
             string.delay_length()
         );
         assert!(
-            string.strike_index() > 10 && string.strike_index() < 30,
+            // 0.125 × one-way; rails shrink when dispersion is large
+            string.strike_index() > 2 && string.strike_index() < 21,
             "strike_index = {}",
             string.strike_index()
         );
@@ -425,5 +432,93 @@ mod tests {
         let string = StiffString::new(params, 44100.0, 0.125);
         // Initially zero
         assert_eq!(string.displacement_at_strike(), 0.0);
+    }
+}
+
+#[cfg(test)]
+mod strike_geometry_tests {
+    use super::*;
+
+    /// Impulse-excite a string and return relative partial levels (dB).
+    fn partial_mags(strike_ratio: f64) -> Vec<(usize, f64)> {
+        // B below the dispersion-design threshold → empty allpass chain →
+        // clean spatial geometry. (With a large lumped dispersion chain the
+        // bridge-side half of the string is not addressable by rail taps,
+        // warping comb positions — documented P1 limitation.)
+        let params = StringParams::new(261.63, 1e-9, 0.37, 5.6e-10);
+        let mut string = StiffString::new(params, 44_100.0, strike_ratio);
+        let buf: Vec<f64> = (0..(5.0 * 44_100.0) as usize)
+            .map(|i| string.process_one(if i == 0 { 100.0 } else { 0.0 }))
+            .collect();
+        phys_measure::partials::estimate_f0_b(&buf, 44_100.0, 60)
+            .expect("impulse string is analyzable")
+            .peaks
+            .iter()
+            .map(|p| (p.index, p.mag_db))
+            .collect()
+    }
+
+    /// How suppressed partial n is versus its immediate neighbours.
+    fn dip_db(mags: &[(usize, f64)], n: usize) -> f64 {
+        let get = |k: usize| mags.iter().find(|(i, _)| *i == k).map(|(_, m)| *m);
+        match (get(n - 1), get(n), get(n + 1)) {
+            (Some(a), Some(b), Some(c)) => b - (a + c) / 2.0,
+            // Peak so suppressed the tracker skipped it entirely.
+            (_, None, _) => -60.0,
+            _ => 0.0,
+        }
+    }
+
+    /// The dispersion chain must REALIZE the requested inharmonicity, not
+    /// gesture at it: the original heuristic delivered ~1.5% of the group
+    /// delay swing B = 1e-3 requires, so every rendered note was measured
+    /// as B ≈ 0 and calibration could not identify the parameter at all
+    /// (C1 gate failure, 2026-07-11).
+    #[test]
+    fn dispersion_realizes_requested_inharmonicity() {
+        for b_param in [3e-4, 1.2e-3] {
+            let params = StringParams::new(261.63, b_param, 0.37, 5.6e-10);
+            let mut string = StiffString::new(params, 44_100.0, 0.109);
+            let buf: Vec<f64> = (0..(5.0 * 44_100.0) as usize)
+                .map(|i| string.process_one(if i == 0 { 100.0 } else { 0.0 }))
+                .collect();
+            let est = phys_measure::partials::estimate_f0_b(&buf, 44_100.0, 60)
+                .expect("impulse string is analyzable");
+            let rel_err = (est.b_coefficient - b_param).abs() / b_param;
+            assert!(
+                rel_err < 0.30,
+                "B = {b_param:.1e}: measured {:.3e} (rel err {rel_err:.2})",
+                est.b_coefficient
+            );
+            let cents_f0 = 1200.0 * (est.f0_hz / 261.63).log2();
+            assert!(
+                cents_f0.abs() < 10.0,
+                "B = {b_param:.1e}: f0 shifted {cents_f0:.1} cents"
+            );
+        }
+    }
+
+    /// The comb notch must sit at n ≈ 1/strike_ratio. Historically the
+    /// index was scaled by the full loop delay (two string lengths), which
+    /// doubled the effective position: a 1/8 strike notched partial 4.
+    /// A ~1.5-sample constant offset from in-loop filter group delays
+    /// remains (notch 7–8 for ratio 0.125); that bias is absorbed by
+    /// calibrating strike_ratio itself, so the assertions here pin only
+    /// the scale, not the exact notch index.
+    #[test]
+    fn strike_comb_matches_position_scale() {
+        let quarter = partial_mags(0.25);
+        assert!(
+            dip_db(&quarter, 4) < -12.0,
+            "strike at 1/4 must notch partial 4, dip = {:.1} dB",
+            dip_db(&quarter, 4)
+        );
+
+        let eighth = partial_mags(0.125);
+        assert!(
+            dip_db(&eighth, 4) > -10.0,
+            "strike at 1/8 must NOT notch partial 4, dip = {:.1} dB",
+            dip_db(&eighth, 4)
+        );
     }
 }

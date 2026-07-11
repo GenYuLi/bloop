@@ -294,10 +294,7 @@ mod tests {
     fn test_lowpass_dc_unity() {
         let bq = Biquad::lowpass(1000.0, 0.707, 44100.0);
         let mag = bq.magnitude_at(0.0, 44100.0);
-        assert!(
-            (mag - 1.0).abs() < 0.01,
-            "LP DC gain = {mag}, expected 1.0"
-        );
+        assert!((mag - 1.0).abs() < 0.01, "LP DC gain = {mag}, expected 1.0");
     }
 
     #[test]
@@ -333,7 +330,10 @@ mod tests {
     fn test_loss_filter_monotonic_decay() {
         let loss = Biquad::loss_filter(0.3, 1.5e-8, 440.0, 44100.0);
         let freqs = [440.0, 1000.0, 2000.0, 5000.0, 10000.0];
-        let gains: Vec<f64> = freqs.iter().map(|&f| loss.magnitude_at(f, 44100.0)).collect();
+        let gains: Vec<f64> = freqs
+            .iter()
+            .map(|&f| loss.magnitude_at(f, 44100.0))
+            .collect();
         for i in 1..gains.len() {
             assert!(
                 gains[i] <= gains[i - 1] + 1e-6,
