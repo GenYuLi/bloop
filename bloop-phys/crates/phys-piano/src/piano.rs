@@ -128,8 +128,16 @@ impl PianoModel {
     /// If `una_corda` is active, reduces unison string count and softens
     /// the hammer felt to simulate the soft pedal.
     pub fn note_on(&mut self, midi: u8, velocity: u8) {
+        let params = params_for_note(midi.clamp(MIN_MIDI, MAX_MIDI));
+        self.note_on_with_params(midi, velocity, &params);
+    }
+
+    /// Trigger a note with explicit physical parameters (calibration path:
+    /// the optimizer proposes per-note parameters instead of the built-in
+    /// `params_for_note` interpolation).
+    pub fn note_on_with_params(&mut self, midi: u8, velocity: u8, params: &CoupledParams) {
         let midi = midi.clamp(MIN_MIDI, MAX_MIDI);
-        let mut params = params_for_note(midi);
+        let mut params = params.clone();
 
         if self.una_corda {
             // Una corda: lift one string off the hammer path
@@ -321,9 +329,65 @@ pub fn render_note(
     buffer
 }
 
+/// Render a single note with explicit physical parameters and NO
+/// normalization — the calibration entry point (design C0.1).
+///
+/// Peak-normalizing (as `render_note` does) destroys absolute level, so
+/// hammer-force scaling could never be fitted; calibration instead
+/// absorbs level into an explicit gain dimension. Deterministic: a fresh
+/// `PianoModel` per call, and all noise sources are fixed-seed LCGs.
+pub fn render_note_raw(
+    midi: u8,
+    velocity: u8,
+    duration_secs: f64,
+    tail_secs: f64,
+    sample_rate: f64,
+    params: &CoupledParams,
+) -> Vec<f64> {
+    let mut piano = PianoModel::new(sample_rate);
+    piano.note_on_with_params(midi, velocity, params);
+
+    let on_samples = (duration_secs * sample_rate) as usize;
+    let total = on_samples + (tail_secs * sample_rate) as usize;
+    let mut buffer = Vec::with_capacity(total);
+    for i in 0..total {
+        if i == on_samples {
+            piano.note_off(midi);
+        }
+        buffer.push(piano.process_one());
+    }
+    buffer
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_note_raw_is_deterministic_and_unnormalized() {
+        let params = params_for_note(60);
+        let a = render_note_raw(60, 80, 0.3, 0.2, 44100.0, &params);
+        let b = render_note_raw(60, 80, 0.3, 0.2, 44100.0, &params);
+        assert_eq!(a, b, "same params must render bit-identically");
+
+        // Raw output must NOT be peak-normalized to 0.9.
+        let peak = a.iter().map(|s| s.abs()).fold(0.0_f64, f64::max);
+        assert!(peak > 0.0);
+        assert!(
+            (peak - 0.9).abs() > 1e-6,
+            "raw render should not be normalized, peak = {peak}"
+        );
+    }
+
+    #[test]
+    fn render_note_raw_honours_param_overrides() {
+        let base = params_for_note(60);
+        let mut stiffer = base.clone();
+        stiffer.hammer_params.stiffness *= 4.0;
+        let a = render_note_raw(60, 80, 0.3, 0.2, 44100.0, &base);
+        let b = render_note_raw(60, 80, 0.3, 0.2, 44100.0, &stiffer);
+        assert_ne!(a, b, "param overrides must change the output");
+    }
 
     #[test]
     fn test_render_c4() {
