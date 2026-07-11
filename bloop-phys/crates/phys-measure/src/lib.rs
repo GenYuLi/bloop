@@ -16,3 +16,4 @@ pub mod mfcc;
 pub mod partials;
 pub mod report;
 pub mod stft;
+pub mod wavio;
