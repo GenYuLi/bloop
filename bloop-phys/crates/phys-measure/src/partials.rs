@@ -12,9 +12,10 @@
 
 use std::fmt;
 
-use crate::decay_fit::DecayFitError;
+use crate::decay_fit::{self, DecayFit, DecayFitError};
 
 use realfft::RealFftPlanner;
+use serde::{Deserialize, Serialize};
 
 /// RMS window for onset detection (design §5.1).
 const ONSET_RMS_WINDOW_SECS: f64 = 0.010;
@@ -264,6 +265,141 @@ fn find_peak(spec_db: &[f64], bin_hz: f64, center_hz: f64, cents: f64) -> Option
 /// Output rate of partial envelopes: 1 kHz keeps decay fitting cheap while
 /// remaining far above any envelope bandwidth of interest (≤ 50 Hz cutoff).
 const ENVELOPE_RATE_HZ: f64 = 1000.0;
+
+/// Analysis length cap after onset (design §5.1).
+const MAX_ANALYSIS_SECS: f64 = 10.0;
+
+/// Skip after onset before decay fitting: the attack transient is not
+/// exponential decay (design §5.4).
+const ATTACK_SKIP_SECS: f64 = 0.030;
+
+/// Heterodyne low-pass cutoff: min(f0/3, this) (design §5.3).
+const MAX_ENVELOPE_CUTOFF_HZ: f64 = 50.0;
+
+/// Noise floor estimate: median level of this trailing fraction of the
+/// envelope. Rooms/quantization set a floor; the +6 dB margin in
+/// `fit_decay_with_floor` covers estimate error.
+const FLOOR_ESTIMATE_TAIL_FRACTION: f64 = 0.05;
+
+/// T60 values are clamped here before storage: keeps JSON finite while
+/// still ranking as "effectively never decays" in any loss.
+const T60_CLAMP_SECS: f64 = 1e4;
+
+/// Per-partial measurement (design doc §4).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct PartialTrack {
+    /// Partial number n (1 = fundamental).
+    pub index: usize,
+    /// Measured frequency in Hz.
+    pub freq_hz: f64,
+    /// Deviation from the ideal harmonic n·f0 in cents — the direct
+    /// expression of inharmonicity.
+    pub cents_dev: f64,
+    /// Initial level in dB, relative to the strongest partial (= 0 dB).
+    pub initial_db: f64,
+    /// Prompt decay T60 in seconds.
+    pub t60_prompt: f64,
+    /// Aftersound T60 in seconds; `None` for single-segment decay.
+    pub t60_after: Option<f64>,
+    /// Dual-decay knee in seconds from onset; `None` for single-segment.
+    pub knee_secs: Option<f64>,
+}
+
+/// Full analysis of one note at one velocity (design doc §4).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct NoteAnalysis {
+    pub midi: u8,
+    /// Velocity layer label (Salamander 1–16, or MIDI velocity for synth).
+    pub velocity: u8,
+    /// Measured fundamental in Hz.
+    pub f0_hz: f64,
+    /// Fitted inharmonicity coefficient.
+    pub b_coefficient: f64,
+    pub partials: Vec<PartialTrack>,
+    /// 1/3-octave attack band energies, dB (see `attack_bands_db`).
+    pub attack_bands_db: Vec<f64>,
+}
+
+/// Analyze one note recording. `midi` is a prior — we always know which
+/// note is being analyzed (design §4).
+///
+/// Partials whose envelope cannot be fit (e.g. entirely under the noise
+/// floor) are skipped rather than failing the whole note: batch analysis
+/// of 88 keys must not die on one weak partial.
+pub fn analyze_note(
+    signal: &[f64],
+    sample_rate: f64,
+    midi: u8,
+    velocity: u8,
+) -> Result<NoteAnalysis, AnalysisError> {
+    let onset = detect_onset(signal, sample_rate).ok_or(AnalysisError::NoOnset)?;
+    let max_len = (MAX_ANALYSIS_SECS * sample_rate) as usize;
+    let trimmed = &signal[onset..(onset + max_len).min(signal.len())];
+
+    let est = estimate_f0_b(trimmed, sample_rate, midi)?;
+    let cutoff_hz = (est.f0_hz / 3.0).min(MAX_ENVELOPE_CUTOFF_HZ);
+
+    let mut partials = Vec::with_capacity(est.peaks.len());
+    for peak in &est.peaks {
+        let env = partial_envelope(trimmed, sample_rate, peak.freq_hz, cutoff_hz);
+        let fit_region: Vec<(f64, f64)> = env
+            .iter()
+            .copied()
+            .filter(|&(t, _)| t >= ATTACK_SKIP_SECS)
+            .collect();
+        if fit_region.is_empty() {
+            continue;
+        }
+        let floor_db = tail_median_db(&fit_region);
+        let Ok(fit) = decay_fit::fit_decay_with_floor(&fit_region, floor_db) else {
+            continue; // partial too weak to fit; skip, don't fail the note
+        };
+        let (t60_prompt, t60_after, knee_secs) = match fit {
+            DecayFit::Single(s) => (s.t60().min(T60_CLAMP_SECS), None, None),
+            DecayFit::Dual(d) => (
+                d.prompt.t60().min(T60_CLAMP_SECS),
+                Some(d.after.t60().min(T60_CLAMP_SECS)),
+                Some(d.knee_secs),
+            ),
+        };
+        partials.push(PartialTrack {
+            index: peak.index,
+            freq_hz: peak.freq_hz,
+            cents_dev: 1200.0 * (peak.freq_hz / (peak.index as f64 * est.f0_hz)).log2(),
+            initial_db: fit_region[0].1, // re-referenced below
+            t60_prompt,
+            t60_after,
+            knee_secs,
+        });
+    }
+
+    // Re-reference initial levels to the strongest partial = 0 dB.
+    let max_db = partials
+        .iter()
+        .map(|p| p.initial_db)
+        .fold(f64::MIN, f64::max);
+    for p in &mut partials {
+        p.initial_db -= max_db;
+    }
+
+    Ok(NoteAnalysis {
+        midi,
+        velocity,
+        f0_hz: est.f0_hz,
+        b_coefficient: est.b_coefficient,
+        partials,
+        attack_bands_db: attack_bands_db(trimmed, sample_rate),
+    })
+}
+
+/// Median level of the trailing fraction of an envelope — the noise floor
+/// estimate for `fit_decay_with_floor`.
+fn tail_median_db(env: &[(f64, f64)]) -> f64 {
+    let tail_len = ((env.len() as f64 * FLOOR_ESTIMATE_TAIL_FRACTION) as usize).max(1);
+    let mut tail: Vec<f64> = env[env.len() - tail_len..].iter().map(|&(_, y)| y).collect();
+    tail.sort_by(f64::total_cmp);
+    tail[tail.len() / 2]
+}
 
 /// Butterworth 4th-order = 2 cascaded biquads with these Q values
 /// (poles at ±22.5° and ±67.5° on the unit circle).
@@ -566,6 +702,61 @@ mod tests {
         assert!(matches!(
             estimate_f0_b(&signal, SR, 69),
             Err(AnalysisError::SignalTooShort)
+        ));
+    }
+
+    #[test]
+    fn analyze_note_end_to_end_on_synthetic_note() {
+        // Spec (design §7): > 10 partials, all fields finite, and the
+        // known ground truth recovered: f0 ±1 cent, B ±5%, uniform
+        // τ = 0.8 s decay ⇒ T60 ≈ 5.526 s ±10% on every reported partial.
+        let mut signal = vec![0.0; (0.1 * SR) as usize];
+        signal.extend(stiff_string_signal(440.0, 0.0012, 20, 3.0));
+        let analysis = analyze_note(&signal, SR, 69, 80).unwrap();
+
+        assert_eq!(analysis.midi, 69);
+        assert_eq!(analysis.velocity, 80);
+        assert!(analysis.partials.len() > 10, "got {} partials", analysis.partials.len());
+        assert!(cents_between(analysis.f0_hz, 440.0).abs() < 1.0);
+        assert!((analysis.b_coefficient - 0.0012).abs() / 0.0012 < 0.05);
+        assert_eq!(analysis.attack_bands_db.len(), 21);
+
+        let t60_want = 0.8 * 6.907_755_278_982_137;
+        for p in &analysis.partials {
+            assert!(p.freq_hz.is_finite() && p.initial_db.is_finite());
+            assert!(p.cents_dev.is_finite());
+            assert!(
+                (p.t60_prompt - t60_want).abs() / t60_want < 0.10,
+                "partial {} T60: got {}, want {t60_want} ±10%",
+                p.index,
+                p.t60_prompt
+            );
+        }
+        // Strongest partial defines the 0 dB reference.
+        let max_db = analysis
+            .partials
+            .iter()
+            .map(|p| p.initial_db)
+            .fold(f64::MIN, f64::max);
+        assert!(max_db.abs() < 1e-9, "reference partial at {max_db} dB");
+    }
+
+    #[test]
+    fn note_analysis_json_roundtrip() {
+        let mut signal = vec![0.0; (0.1 * SR) as usize];
+        signal.extend(stiff_string_signal(440.0, 0.0012, 20, 3.0));
+        let analysis = analyze_note(&signal, SR, 69, 80).unwrap();
+        let json = serde_json::to_string(&analysis).unwrap();
+        let back: NoteAnalysis = serde_json::from_str(&json).unwrap();
+        assert_eq!(analysis, back);
+    }
+
+    #[test]
+    fn analyze_note_on_silence_is_no_onset() {
+        let signal = vec![0.0; 44_100];
+        assert!(matches!(
+            analyze_note(&signal, SR, 60, 80),
+            Err(AnalysisError::NoOnset)
         ));
     }
 }
