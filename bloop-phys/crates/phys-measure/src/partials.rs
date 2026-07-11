@@ -306,6 +306,39 @@ pub fn partial_envelope(
         .collect()
 }
 
+/// Attack analysis window after onset (design §5.5).
+const ATTACK_WINDOW_SECS: f64 = 0.050;
+
+/// Standard 1/3-octave band centres, 100 Hz – 10 kHz (design §5.5).
+const THIRD_OCTAVE_CENTERS_HZ: [f64; 21] = [
+    100.0, 125.0, 160.0, 200.0, 250.0, 315.0, 400.0, 500.0, 630.0, 800.0, 1000.0, 1250.0, 1600.0,
+    2000.0, 2500.0, 3150.0, 4000.0, 5000.0, 6300.0, 8000.0, 10000.0,
+];
+
+/// 1/3-octave band energies (dB, arbitrary reference) of the first 50 ms
+/// after onset — the hammer-contact fingerprint (design §5.5): softer/longer
+/// contact reads directly as missing high-band energy.
+///
+/// `signal` must start at the onset. Shorter signals are zero-padded by the
+/// FFT; band edges are fc·2^(±1/6).
+pub fn attack_bands_db(signal: &[f64], sample_rate: f64) -> Vec<f64> {
+    let seg_len = ((ATTACK_WINDOW_SECS * sample_rate) as usize).min(signal.len());
+    let (spec_db, bin_hz) = magnitude_spectrum_db(&signal[..seg_len], sample_rate);
+
+    THIRD_OCTAVE_CENTERS_HZ
+        .iter()
+        .map(|&fc| {
+            let lo = ((fc * (-1.0_f64 / 6.0).exp2() / bin_hz).round() as usize).max(1);
+            let hi = ((fc * (1.0_f64 / 6.0).exp2() / bin_hz).round() as usize)
+                .min(spec_db.len() - 1);
+            let power: f64 = (lo..=hi)
+                .map(|k| 10.0_f64.powf(spec_db[k] / 10.0))
+                .sum();
+            10.0 * power.max(1e-300).log10()
+        })
+        .collect()
+}
+
 /// One RBJ low-pass biquad (Audio EQ Cookbook), Direct Form 1.
 struct Biquad {
     b0: f64,
@@ -501,6 +534,30 @@ mod tests {
                 fit.t60()
             );
         }
+    }
+
+    #[test]
+    fn attack_bands_preserve_level_differences() {
+        // Two tones at band centres, 20 dB apart: the corresponding
+        // 1/3-octave bands must report that difference within 1 dB (spec
+        // M1.4), and all 21 bands must be present.
+        let n = (0.050 * SR) as usize;
+        let signal: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / SR;
+                (2.0 * std::f64::consts::PI * 250.0 * t).sin()
+                    + 0.1 * (2.0 * std::f64::consts::PI * 2500.0 * t).sin()
+            })
+            .collect();
+        let bands = attack_bands_db(&signal, SR);
+        assert_eq!(bands.len(), 21);
+        let idx_250 = 4; // 100,125,160,200,250,…
+        let idx_2500 = 14;
+        let diff = bands[idx_250] - bands[idx_2500];
+        assert!(
+            (diff - 20.0).abs() < 1.0,
+            "band level difference: got {diff} dB, want 20 ±1 dB"
+        );
     }
 
     #[test]
