@@ -49,7 +49,7 @@ const DUAL_PARAM_COUNT: f64 = 5.0;
 
 /// Samples within this margin above the noise floor are dominated by it
 /// rather than by the decaying signal (design doc §5.4: floor + 6 dB).
-const NOISE_FLOOR_MARGIN_DB: f64 = 6.0;
+pub(crate) const NOISE_FLOOR_MARGIN_DB: f64 = 6.0;
 
 /// Fitting failed because the input cannot support the model at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +183,100 @@ pub fn fit_dual(env: &[(f64, f64)], grid: &KneeGrid) -> Result<DualFit, DecayFit
 pub enum DecayFit {
     Single(SingleFit),
     Dual(DualFit),
+}
+
+/// Temperature of the soft model-selection sigmoid, in per-point log-RSS
+/// units: the weight ramps over roughly ±2T of evidence per sample.
+const SOFT_BIC_TEMPERATURE: f64 = 0.5;
+
+/// Measurement-noise prior (dB std) added to both models' RSS before
+/// comparing: near-perfect fits otherwise produce explosive RSS ratios
+/// (1e-6 vs 1e-9 reads as 1000× evidence for a physically meaningless
+/// absolute difference). No fit can claim more precision than this.
+const SOFT_NOISE_PRIOR_DB: f64 = 0.1;
+
+/// T60 bound used inside blends: keeps ln() finite for non-decaying fits.
+const SOFT_T60_CLAMP_SECS: f64 = 1e4;
+
+/// Soft-selected decay model: both fits plus a continuous weight, so
+/// downstream losses stay continuous where the hard Single/Dual switch
+/// would jump (the glassy-landscape fix, C1 lab notes 2026-07-11).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SoftDecayFit {
+    pub single: SingleFit,
+    /// Best dual fit, if any knee candidate was fittable at all.
+    pub dual: Option<DualFit>,
+    /// How much the evidence favours the dual model, in [0, 1]:
+    /// sigmoid of per-point BIC advantage × smoothstep of the slope
+    /// difference (a "dual" fit with equal slopes is not a knee).
+    pub dual_weight: f64,
+}
+
+impl SoftDecayFit {
+    /// Prompt T60 blended geometrically between the two models (T60 is
+    /// ratio-scale, so the blend happens in log space).
+    pub fn t60_prompt(&self) -> f64 {
+        let single_t60 = self.single.t60().min(SOFT_T60_CLAMP_SECS);
+        match &self.dual {
+            Some(d) if self.dual_weight > 0.0 => {
+                let dual_t60 = d.prompt.t60().min(SOFT_T60_CLAMP_SECS);
+                (single_t60.ln() * (1.0 - self.dual_weight) + dual_t60.ln() * self.dual_weight)
+                    .exp()
+            }
+            _ => single_t60,
+        }
+    }
+
+    /// Aftersound T60 of the dual fit; meaningful in proportion to
+    /// `dual_weight` (callers weight it accordingly).
+    pub fn t60_after(&self) -> Option<f64> {
+        self.dual
+            .as_ref()
+            .map(|d| d.after.t60().min(SOFT_T60_CLAMP_SECS))
+    }
+
+    /// Knee position of the dual fit; same weighting caveat as `t60_after`.
+    pub fn knee_secs(&self) -> Option<f64> {
+        self.dual.as_ref().map(|d| d.knee_secs)
+    }
+}
+
+/// Fit both models and return them with a CONTINUOUS selection weight
+/// instead of a hard choice — see `SoftDecayFit`.
+pub fn fit_decay_soft(env: &[(f64, f64)]) -> Result<SoftDecayFit, DecayFitError> {
+    let single = fit_single(env)?;
+    let dual = match fit_dual(env, &KneeGrid::default()) {
+        Ok(d) => Some(d),
+        Err(DecayFitError::NoValidKnee) => None,
+        Err(e) => return Err(e),
+    };
+
+    let dual_weight = dual.as_ref().map_or(0.0, |d| {
+        let n = env.len() as f64;
+        // Per-point BIC advantage of the dual model (positive = dual wins):
+        // ln(RSS_s/n) − ln(RSS_d/n) − Δk·ln(n)/n, all per sample so the
+        // temperature is independent of envelope length.
+        let prior = n * SOFT_NOISE_PRIOR_DB * SOFT_NOISE_PRIOR_DB;
+        let delta = ((single.rss + prior) / n).ln()
+            - ((d.rss + prior) / n).ln()
+            - (DUAL_PARAM_COUNT - SINGLE_PARAM_COUNT) * n.ln() / n;
+        let bic_w = 1.0 / (1.0 + (-delta / SOFT_BIC_TEMPERATURE).exp());
+
+        // Slope-similarity gate, smooth version of the 20% rule: equal
+        // slopes mean the "knee" is fiction no matter what BIC says.
+        let ratio = (d.prompt.slope_db_per_s - d.after.slope_db_per_s).abs()
+            / d.prompt.slope_db_per_s.abs().max(1e-12);
+        let r = (ratio / MIN_DUAL_SLOPE_DIFF_RATIO).clamp(0.0, 1.0);
+        let ratio_w = r * r * (3.0 - 2.0 * r);
+
+        bic_w * ratio_w
+    });
+
+    Ok(SoftDecayFit {
+        single,
+        dual,
+        dual_weight,
+    })
 }
 
 /// Fit both models and select between them.
@@ -465,6 +559,72 @@ mod tests {
         assert_eq!(
             fit_decay_with_floor(&env, -40.0),
             Err(DecayFitError::NotEnoughPoints { got: 0 })
+        );
+    }
+
+    /// Two-segment envelope whose second slope interpolates between "same
+    /// as prompt" (no knee) and "much slower" (clear knee).
+    fn bendable_env(after_slope: f64) -> Vec<(f64, f64)> {
+        let mut env = dual_env(-20.0, after_slope, 0.8, 3.0, 0.01);
+        add_noise_db(&mut env, 0.05);
+        env
+    }
+
+    #[test]
+    fn soft_dual_weight_is_continuous_in_knee_depth() {
+        // The hard Single/Dual switch makes any loss built on knee features
+        // discontinuous in the physical parameters — CMA-ES then sees a
+        // glassy landscape (C1 runs 4/6). The soft weight must instead ramp
+        // smoothly from ~0 (no knee) to ~1 (clear knee), with no jump
+        // larger than 0.35 between neighbouring slope steps.
+        let slopes: Vec<f64> = (0..=20).map(|i| -20.0 + i as f64 * 0.7).collect();
+        let weights: Vec<f64> = slopes
+            .iter()
+            .map(|&s| fit_decay_soft(&bendable_env(s)).unwrap().dual_weight)
+            .collect();
+
+        let flat = fit_decay_soft(&bendable_env(-20.0)).unwrap();
+        let kneed = fit_decay_soft(&bendable_env(-5.0)).unwrap();
+        assert!(
+            flat.dual_weight < 0.2,
+            "no knee → weight ~0, got {}",
+            flat.dual_weight
+        );
+        assert!(
+            kneed.dual_weight > 0.8,
+            "clear knee → weight ~1, got {}",
+            kneed.dual_weight
+        );
+
+        for w in weights.windows(2) {
+            assert!(
+                (w[1] - w[0]).abs() < 0.35,
+                "weight must ramp, not jump: {} → {}",
+                w[0],
+                w[1]
+            );
+        }
+    }
+
+    #[test]
+    fn soft_fit_blends_prompt_t60_between_models() {
+        // At near-zero dual weight the blended prompt T60 must match the
+        // single fit; at high weight, the dual prompt fit.
+        let flat = fit_decay_soft(&bendable_env(-20.0)).unwrap();
+        assert!(
+            (flat.t60_prompt() - flat.single.t60()).abs() / flat.single.t60() < 0.05,
+            "flat envelope: blended {} vs single {}",
+            flat.t60_prompt(),
+            flat.single.t60()
+        );
+
+        let kneed = fit_decay_soft(&bendable_env(-5.0)).unwrap();
+        let dual = kneed.dual.as_ref().expect("clear knee has a dual fit");
+        assert!(
+            (kneed.t60_prompt() - dual.prompt.t60()).abs() / dual.prompt.t60() < 0.05,
+            "kneed envelope: blended {} vs dual prompt {}",
+            kneed.t60_prompt(),
+            dual.prompt.t60()
         );
     }
 }

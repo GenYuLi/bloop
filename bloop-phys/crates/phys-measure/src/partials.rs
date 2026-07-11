@@ -12,7 +12,7 @@
 
 use std::fmt;
 
-use crate::decay_fit::{self, DecayFit, DecayFitError};
+use crate::decay_fit::{self, DecayFitError};
 
 use realfft::RealFftPlanner;
 use serde::{Deserialize, Serialize};
@@ -303,6 +303,11 @@ pub struct PartialTrack {
     pub t60_after: Option<f64>,
     /// Dual-decay knee in seconds from onset; `None` for single-segment.
     pub knee_secs: Option<f64>,
+    /// Continuous evidence for the dual-decay model in [0, 1]
+    /// (`decay_fit::SoftDecayFit::dual_weight`). Losses use this instead
+    /// of knee presence/absence so they stay continuous where model
+    /// selection would switch.
+    pub dual_weight: f64,
 }
 
 /// Full analysis of one note at one velocity (design doc §4).
@@ -354,25 +359,23 @@ pub fn analyze_note(
         // trend, not the interference pattern.
         let held = peak_hold(&fit_region, PEAK_HOLD_SECS);
         let floor_db = tail_median_db(&held);
-        let Ok(fit) = decay_fit::fit_decay_with_floor(&held, floor_db) else {
+        let kept: Vec<(f64, f64)> = held
+            .iter()
+            .copied()
+            .filter(|&(_, y)| y > floor_db + decay_fit::NOISE_FLOOR_MARGIN_DB)
+            .collect();
+        let Ok(fit) = decay_fit::fit_decay_soft(&kept) else {
             continue; // partial too weak to fit; skip, don't fail the note
-        };
-        let (t60_prompt, t60_after, knee_secs) = match fit {
-            DecayFit::Single(s) => (s.t60().min(T60_CLAMP_SECS), None, None),
-            DecayFit::Dual(d) => (
-                d.prompt.t60().min(T60_CLAMP_SECS),
-                Some(d.after.t60().min(T60_CLAMP_SECS)),
-                Some(d.knee_secs),
-            ),
         };
         partials.push(PartialTrack {
             index: peak.index,
             freq_hz: peak.freq_hz,
             cents_dev: 1200.0 * (peak.freq_hz / (peak.index as f64 * est.f0_hz)).log2(),
             initial_db: fit_region[0].1, // re-referenced below
-            t60_prompt,
-            t60_after,
-            knee_secs,
+            t60_prompt: fit.t60_prompt().min(T60_CLAMP_SECS),
+            t60_after: fit.t60_after(),
+            knee_secs: fit.knee_secs(),
+            dual_weight: fit.dual_weight,
         });
     }
 
@@ -463,11 +466,20 @@ pub fn partial_distance(reference: &NoteAnalysis, test: &NoteAnalysis, w: &Parti
         freq_term += clamp((t.cents_dev - r.cents_dev).abs() / CENTS_SCALE);
         t60_term += clamp((t.t60_prompt / r.t60_prompt).ln().abs());
         amp_term += clamp((t.initial_db - r.initial_db).abs() / DB_SCALE);
-        knee_term += match (r.knee_secs, t.knee_secs) {
-            (Some(rk), Some(tk)) => clamp((tk / rk).ln().abs()),
-            (None, None) => 0.0,
-            _ => KNEE_MISMATCH_PENALTY,
-        };
+        // Continuous dual-decay term: weight mismatch replaces the old
+        // hard presence/absence penalty, and knee/aftersound differences
+        // count in proportion to how much BOTH sides believe in the knee.
+        let (wr, wt) = (r.dual_weight, t.dual_weight);
+        knee_term += clamp((wr - wt).abs() * KNEE_MISMATCH_PENALTY);
+        let both = wr.min(wt);
+        if both > 0.0 {
+            if let (Some(rk), Some(tk)) = (r.knee_secs, t.knee_secs) {
+                knee_term += clamp(both * (tk / rk).ln().abs());
+            }
+            if let (Some(ra), Some(ta)) = (r.t60_after, t.t60_after) {
+                knee_term += clamp(both * (ta / ra).ln().abs());
+            }
+        }
     }
 
     let n_ref = reference.partials.len();
@@ -970,6 +982,7 @@ mod tests {
                     t60_prompt: 4.0 / n as f64,
                     t60_after: (n <= 3).then(|| 12.0 / n as f64),
                     knee_secs: (n <= 3).then_some(0.8),
+                    dual_weight: if n <= 3 { 0.9 } else { 0.0 },
                 })
                 .collect(),
             attack_bands_db: (0..21).map(|i| -(i as f64)).collect(),
@@ -1016,6 +1029,7 @@ mod tests {
         for p in &mut test.partials {
             p.t60_after = None;
             p.knee_secs = None;
+            p.dual_weight = 0.0;
         }
         let d = partial_distance(&reference, &test, &PartialWeights::default());
         assert!(d > 0.0, "knee mismatch must cost, got {d}");
