@@ -261,6 +261,106 @@ fn find_peak(spec_db: &[f64], bin_hz: f64, center_hz: f64, cents: f64) -> Option
     Some((freq_hz, mag_db))
 }
 
+/// Output rate of partial envelopes: 1 kHz keeps decay fitting cheap while
+/// remaining far above any envelope bandwidth of interest (≤ 50 Hz cutoff).
+const ENVELOPE_RATE_HZ: f64 = 1000.0;
+
+/// Butterworth 4th-order = 2 cascaded biquads with these Q values
+/// (poles at ±22.5° and ±67.5° on the unit circle).
+const BUTTERWORTH4_Q: [f64; 2] = [0.541_196_100_146_197, 1.306_562_964_876_377];
+
+/// Amplitude envelope of one partial via complex demodulation
+/// (heterodyne, design §5.3): multiply by e^(−j2πft) to shift the partial
+/// to DC, low-pass, take magnitude. Zero-phase (forward-backward)
+/// filtering so the envelope is not delayed. Returns `(time_secs,
+/// level_db)` at ~1 kHz, ready for `decay_fit`.
+///
+/// `cutoff_hz` must be below half the spacing to the nearest neighbouring
+/// partial (caller uses min(f0/3, 50 Hz), design §5.3).
+pub fn partial_envelope(
+    signal: &[f64],
+    sample_rate: f64,
+    freq_hz: f64,
+    cutoff_hz: f64,
+) -> Vec<(f64, f64)> {
+    let omega = 2.0 * std::f64::consts::PI * freq_hz / sample_rate;
+    let mut re: Vec<f64> = (0..signal.len())
+        .map(|i| signal[i] * (omega * i as f64).cos())
+        .collect();
+    let mut im: Vec<f64> = (0..signal.len())
+        .map(|i| signal[i] * -(omega * i as f64).sin())
+        .collect();
+
+    for buf in [&mut re, &mut im] {
+        filtfilt_lowpass4(buf, sample_rate, cutoff_hz);
+    }
+
+    let step = (sample_rate / ENVELOPE_RATE_HZ).max(1.0) as usize;
+    (0..signal.len())
+        .step_by(step)
+        .map(|i| {
+            // sin demodulated to DC has magnitude a/2; ×2 recovers a.
+            let mag = 2.0 * (re[i] * re[i] + im[i] * im[i]).sqrt();
+            (i as f64 / sample_rate, 20.0 * mag.max(1e-300).log10())
+        })
+        .collect()
+}
+
+/// One RBJ low-pass biquad (Audio EQ Cookbook), Direct Form 1.
+struct Biquad {
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
+}
+
+impl Biquad {
+    fn lowpass(sample_rate: f64, cutoff_hz: f64, q: f64) -> Self {
+        let w0 = 2.0 * std::f64::consts::PI * cutoff_hz / sample_rate;
+        let alpha = w0.sin() / (2.0 * q);
+        let cos_w0 = w0.cos();
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: (1.0 - cos_w0) / 2.0 / a0,
+            b1: (1.0 - cos_w0) / a0,
+            b2: (1.0 - cos_w0) / 2.0 / a0,
+            a1: -2.0 * cos_w0 / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
+    fn process_buffer(&self, buf: &mut [f64]) {
+        let (mut x1, mut x2, mut y1, mut y2) = (0.0, 0.0, 0.0, 0.0);
+        for s in buf.iter_mut() {
+            let x0 = *s;
+            let y0 = self.b0 * x0 + self.b1 * x1 + self.b2 * x2 - self.a1 * y1 - self.a2 * y2;
+            x2 = x1;
+            x1 = x0;
+            y2 = y1;
+            y1 = y0;
+            *s = y0;
+        }
+    }
+}
+
+/// Zero-phase 4th-order Butterworth low-pass: filter forward, then
+/// backward, so phase delays cancel (offline only — non-causal).
+fn filtfilt_lowpass4(buf: &mut [f64], sample_rate: f64, cutoff_hz: f64) {
+    let stages = [
+        Biquad::lowpass(sample_rate, cutoff_hz, BUTTERWORTH4_Q[0]),
+        Biquad::lowpass(sample_rate, cutoff_hz, BUTTERWORTH4_Q[1]),
+    ];
+    for stage in &stages {
+        stage.process_buffer(buf);
+    }
+    buf.reverse();
+    for stage in &stages {
+        stage.process_buffer(buf);
+    }
+    buf.reverse();
+}
+
 /// Least-squares line through `points`; `None` if underdetermined.
 fn linreg(points: &[(f64, f64)]) -> Option<(f64, f64)> {
     if points.len() < 3 {
@@ -366,6 +466,41 @@ mod tests {
             "f0̂ = {} Hz (want {f0_true} ±1 cent)",
             est.f0_hz
         );
+    }
+
+    #[test]
+    fn heterodyne_separates_neighbouring_partials() {
+        // Two decaying sines 100 Hz apart; each envelope must yield its own
+        // T60 within 5% (spec M1.3), unpolluted by the neighbour.
+        let t60_a = 2.0;
+        let t60_b = 0.8;
+        // amplitude e^(-t/τ) ⇔ T60 = τ·ln(10⁶)/2 ≈ 6.9078·τ
+        let tau = |t60: f64| t60 / 6.907_755_278_982_137;
+        let n = (3.0 * SR) as usize;
+        let signal: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / SR;
+                (2.0 * std::f64::consts::PI * 440.0 * t).sin() * (-t / tau(t60_a)).exp()
+                    + (2.0 * std::f64::consts::PI * 540.0 * t).sin() * (-t / tau(t60_b)).exp()
+            })
+            .collect();
+
+        for (freq, t60_want) in [(440.0, t60_a), (540.0, t60_b)] {
+            let env = partial_envelope(&signal, SR, freq, 30.0);
+            // Trim filter edge transients and the tail near the other
+            // partial's noise floor before fitting.
+            let fit_region: Vec<(f64, f64)> = env
+                .iter()
+                .copied()
+                .filter(|&(t, _)| t > 0.1 && t < 2.0)
+                .collect();
+            let fit = crate::decay_fit::fit_single(&fit_region).unwrap();
+            assert!(
+                (fit.t60() - t60_want).abs() / t60_want < 0.05,
+                "T60 at {freq} Hz: got {}, want {t60_want}",
+                fit.t60()
+            );
+        }
     }
 
     #[test]
