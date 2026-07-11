@@ -33,29 +33,49 @@ pub struct OptimizeResult {
     pub evals: usize,
 }
 
+/// Restart schedule (poor man's BIPOP, calibration design §6.1): the
+/// calibration loss is multimodal — model-selection discontinuities in the
+/// knee features create basins — so a single run stalls in local minima.
+/// Alternate default and enlarged populations across restarts; larger
+/// populations explore more globally at the cost of slower refinement.
+const RESTART_POP_MULTIPLIERS: [usize; 4] = [1, 4, 1, 4];
+
 /// Minimize `f` over `dims` dimensions starting from the centre of the
-/// normalized cube. Population size follows Hansen's default
-/// λ = 4 + ⌊3·ln(n)⌋ (the `cmaes` crate applies it internally).
+/// normalized cube, with restarts. Population size per restart follows
+/// Hansen's default λ = 4 + ⌊3·ln(n)⌋ times the schedule multiplier; the
+/// eval budget is split evenly across restarts and the best result wins.
 pub fn minimize(f: impl Fn(&[f64]) -> f64, dims: usize, cfg: &CalibConfig) -> OptimizeResult {
     let objective = |x: &DVector<f64>| f(x.as_slice());
+    let default_pop = 4 + (3.0 * (dims as f64).ln()).floor() as usize;
+    let per_restart_budget = (cfg.budget / RESTART_POP_MULTIPLIERS.len()).max(1);
 
-    let mut state = CMAESOptions::new(vec![0.5; dims], cfg.sigma0)
-        .max_function_evals(cfg.budget)
-        .seed(cfg.seed)
-        .build(objective)
-        .expect("valid CMA-ES options");
+    let mut best: Option<OptimizeResult> = None;
+    let mut total_evals = 0usize;
+    for (i, &mult) in RESTART_POP_MULTIPLIERS.iter().enumerate() {
+        let mut state = CMAESOptions::new(vec![0.5; dims], cfg.sigma0)
+            .max_function_evals(per_restart_budget)
+            .population_size(default_pop * mult)
+            .seed(cfg.seed.wrapping_add(i as u64))
+            .build(&objective)
+            .expect("valid CMA-ES options");
 
-    let result = state.run();
-    let evals = state.function_evals();
-    let best = result
-        .overall_best
-        .expect("at least one evaluation performed");
-
-    OptimizeResult {
-        best_x: best.point.as_slice().to_vec(),
-        best_loss: best.value,
-        evals,
+        let result = state.run();
+        total_evals += state.function_evals();
+        let Some(run_best) = result.overall_best else {
+            continue;
+        };
+        if best.as_ref().is_none_or(|b| run_best.value < b.best_loss) {
+            best = Some(OptimizeResult {
+                best_x: run_best.point.as_slice().to_vec(),
+                best_loss: run_best.value,
+                evals: 0,
+            });
+        }
     }
+
+    let mut result = best.expect("at least one restart evaluated");
+    result.evals = total_evals;
+    result
 }
 
 #[cfg(test)]
