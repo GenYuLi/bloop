@@ -2,9 +2,9 @@
 //!
 //! Usage: cargo run --example render_test --release
 
-use phys_piano::piano::render_note;
 use phys_piano::coupled_strings::CoupledStrings;
 use phys_piano::piano::params_for_note;
+use phys_piano::piano::render_note;
 
 fn main() {
     let sample_rate = 44100.0;
@@ -17,13 +17,13 @@ fn main() {
 
     // Test notes: various registers and velocities
     let notes = [
-        (60, 80, "phys_C4_mf", 2.0, 1.0),    // C4 mezzo-forte
-        (60, 30, "phys_C4_pp", 2.0, 1.0),     // C4 pianissimo
-        (60, 120, "phys_C4_ff", 2.0, 1.0),    // C4 fortissimo
-        (21, 80, "phys_A0_mf", 3.0, 1.0),     // A0 bass
-        (44, 80, "phys_Gs2_mf", 2.0, 1.0),    // G#2 (ref comparison)
-        (69, 80, "phys_A4_mf", 2.0, 1.0),     // A4
-        (96, 80, "phys_C7_mf", 1.5, 1.5),     // C7 treble (no damper)
+        (60, 80, "phys_C4_mf", 2.0, 1.0),  // C4 mezzo-forte
+        (60, 30, "phys_C4_pp", 2.0, 1.0),  // C4 pianissimo
+        (60, 120, "phys_C4_ff", 2.0, 1.0), // C4 fortissimo
+        (21, 80, "phys_A0_mf", 3.0, 1.0),  // A0 bass
+        (44, 80, "phys_Gs2_mf", 2.0, 1.0), // G#2 (ref comparison)
+        (69, 80, "phys_A4_mf", 2.0, 1.0),  // A4
+        (96, 80, "phys_C7_mf", 1.5, 1.5),  // C7 treble (no damper)
     ];
 
     for (midi, velocity, name, hold, tail) in &notes {

@@ -112,9 +112,8 @@ pub struct SympatheticStrings {
 impl SympatheticStrings {
     /// Create resonators tuned to the 12 pitch classes (C4 octave).
     pub fn new(sample_rate: f64) -> Self {
-        let resonators = std::array::from_fn(|i| {
-            SympResonator::new(PITCH_CLASS_FREQS[i], sample_rate)
-        });
+        let resonators =
+            std::array::from_fn(|i| SympResonator::new(PITCH_CLASS_FREQS[i], sample_rate));
         Self {
             resonators,
             pedal_active: false,
@@ -184,17 +183,29 @@ mod tests {
 
     #[test]
     fn test_resonates_with_pedal() {
-        let mut symp = SympatheticStrings::new(44100.0);
-        symp.set_pedal(true);
+        // Scale-free assertion: the absolute energy depends on the product
+        // COUPLING_IN × COUPLING_OUT (a tuning constant, ~2.4e-7 round
+        // trip), so compare against the pedal-off case instead of a fixed
+        // threshold that goes stale whenever the coupling is retuned.
+        let energy_with_pedal = |pedal: bool| {
+            let mut symp = SympatheticStrings::new(44100.0);
+            symp.set_pedal(pedal);
+            let mut energy = 0.0;
+            for i in 0..4410 {
+                let input = if i == 0 { 1.0 } else { 0.0 };
+                let out = symp.process_one(input);
+                energy += out * out;
+            }
+            energy
+        };
 
-        // Feed bridge with a single impulse, then silence
-        let mut energy = 0.0;
-        for i in 0..4410 {
-            let input = if i == 0 { 1.0 } else { 0.0 };
-            let out = symp.process_one(input);
-            energy += out * out;
-        }
-        assert!(energy > 1e-10, "should resonate with pedal active, energy={energy}");
+        let on = energy_with_pedal(true);
+        let off = energy_with_pedal(false);
+        assert!(on > 0.0, "must resonate with pedal active");
+        assert!(
+            on > off * 100.0,
+            "pedal must dominate: on={on:e}, off={off:e}"
+        );
     }
 
     #[test]
@@ -205,7 +216,9 @@ mod tests {
         // Excite with pseudo-noise for 0.1 s
         let mut rng: u64 = 0x1234_5678_DEAD_BEEF;
         for _ in 0..4410 {
-            rng = rng.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             let noise = (rng >> 33) as i32 as f64 / i32::MAX as f64;
             symp.process_one(noise);
         }

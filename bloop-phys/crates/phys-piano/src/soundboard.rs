@@ -35,18 +35,18 @@ const NUM_MODES: usize = 12;
 /// The 190 Hz mode (peak radiation efficiency) is unchanged.
 const SOUNDBOARD_MODES: [(f64, f64, f64); NUM_MODES] = [
     //  freq     Q    gain   note
-    (  65.0,  8.0, 0.08),  // (1,1) Wogram 62 Hz  — dipole: (65/190)²×0.20
-    (  90.0,  8.0, 0.18),  // (2,1) Wogram 90 Hz  — dipole: (90/190)²×0.40
-    ( 110.0,  7.0, 0.30),  // (1,2) Wogram 105 Hz — dipole: (110/190)²×0.50
-    ( 130.0,  7.0, 0.42),  // (2,2) Wogram 127 Hz — dipole: (130/190)²×0.55
-    ( 190.0,  6.0, 0.65),  // (3,1) Wogram 187 Hz — peak radiation (unchanged)
-    ( 225.0,  6.0, 0.60),  // (1,3) Wogram 222 Hz — unchanged
-    ( 330.0,  4.0, 0.40),  // (3,2) estimated     — Q: 5→4
-    ( 480.0,  3.5, 0.30),  // (2,3) estimated     — Q: 5→3.5
-    ( 650.0,  3.0, 0.22),  // (4,1) estimated     — Q: 5→3
-    ( 900.0,  2.5, 0.15),  // (3,3) estimated     — Q: 5→2.5
-    (1200.0,  2.0, 0.10),  // (4,2) estimated     — Q: 5→2
-    (1800.0,  1.5, 0.06),  // high-freq estimated — Q: 5→1.5
+    (65.0, 8.0, 0.08),   // (1,1) Wogram 62 Hz  — dipole: (65/190)²×0.20
+    (90.0, 8.0, 0.18),   // (2,1) Wogram 90 Hz  — dipole: (90/190)²×0.40
+    (110.0, 7.0, 0.30),  // (1,2) Wogram 105 Hz — dipole: (110/190)²×0.50
+    (130.0, 7.0, 0.42),  // (2,2) Wogram 127 Hz — dipole: (130/190)²×0.55
+    (190.0, 6.0, 0.65),  // (3,1) Wogram 187 Hz — peak radiation (unchanged)
+    (225.0, 6.0, 0.60),  // (1,3) Wogram 222 Hz — unchanged
+    (330.0, 4.0, 0.40),  // (3,2) estimated     — Q: 5→4
+    (480.0, 3.5, 0.30),  // (2,3) estimated     — Q: 5→3.5
+    (650.0, 3.0, 0.22),  // (4,1) estimated     — Q: 5→3
+    (900.0, 2.5, 0.15),  // (3,3) estimated     — Q: 5→2.5
+    (1200.0, 2.0, 0.10), // (4,2) estimated     — Q: 5→2
+    (1800.0, 1.5, 0.06), // high-freq estimated — Q: 5→1.5
 ];
 
 /// Fraction of output from soundboard radiation (modal bank).

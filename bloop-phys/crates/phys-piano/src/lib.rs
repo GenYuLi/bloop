@@ -8,10 +8,10 @@
 //!
 //! Architecture based on research reports 01-05.
 
-pub mod hammer;
-pub mod string_model;
-pub mod coupled_strings;
-pub mod soundboard;
 pub mod action_noise;
-pub mod sympathetic;
+pub mod coupled_strings;
+pub mod hammer;
 pub mod piano;
+pub mod soundboard;
+pub mod string_model;
+pub mod sympathetic;

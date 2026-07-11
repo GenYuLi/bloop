@@ -350,8 +350,11 @@ pub fn analyze_note(
         if fit_region.is_empty() {
             continue;
         }
-        let floor_db = tail_median_db(&fit_region);
-        let Ok(fit) = decay_fit::fit_decay_with_floor(&fit_region, floor_db) else {
+        // Peak-hold bridges unison-beat nulls so the fit sees the decay
+        // trend, not the interference pattern.
+        let held = peak_hold(&fit_region, PEAK_HOLD_SECS);
+        let floor_db = tail_median_db(&held);
+        let Ok(fit) = decay_fit::fit_decay_with_floor(&held, floor_db) else {
             continue; // partial too weak to fit; skip, don't fail the note
         };
         let (t60_prompt, t60_after, knee_secs) = match fit {
@@ -499,6 +502,42 @@ pub fn partial_distance(reference: &NoteAnalysis, test: &NoteAnalysis, w: &Parti
         + w.w_k * mean(knee_term)
         + w.w_b * attack_term
         + missing_term
+}
+
+/// Window for beat-bridging peak-hold before decay fitting: wide enough to
+/// span the null of a slow unison beat, narrow relative to piano T60s so
+/// the decay trend is preserved.
+const PEAK_HOLD_SECS: f64 = 0.7;
+
+/// Trailing-maximum envelope: each point becomes the maximum level over
+/// the previous `window_secs`. Bridges the periodic nulls that unison
+/// beating carves into a partial's envelope, so decay fitting sees the
+/// underlying energy trend instead of the interference pattern.
+/// Points earlier than `window_secs` after the region start are dropped:
+/// an unfilled window would hold the region's initial maximum flat,
+/// fabricating a plateau that model selection reads as a fake knee.
+/// The surviving curve is the true decay delayed by ≤ `window_secs`
+/// (consistent across reference and synthesized analyses).
+pub fn peak_hold(env: &[(f64, f64)], window_secs: f64) -> Vec<(f64, f64)> {
+    let Some(&(t_first, _)) = env.first() else {
+        return Vec::new();
+    };
+    // Monotonic deque of indices with decreasing level.
+    let mut deque: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
+    let mut out = Vec::with_capacity(env.len());
+    for (i, &(t, level)) in env.iter().enumerate() {
+        while deque.back().is_some_and(|&j| env[j].1 <= level) {
+            deque.pop_back();
+        }
+        deque.push_back(i);
+        while deque.front().is_some_and(|&j| env[j].0 < t - window_secs) {
+            deque.pop_front();
+        }
+        if t - t_first >= window_secs {
+            out.push((t, env[deque[0]].1));
+        }
+    }
+    out
 }
 
 /// Median level of the trailing fraction of an envelope — the noise floor
@@ -744,6 +783,47 @@ mod tests {
             cents_between(est.f0_hz, f0_true).abs() < 1.0,
             "f0̂ = {} Hz (want {f0_true} ±1 cent)",
             est.f0_hz
+        );
+    }
+
+    #[test]
+    fn peak_hold_rides_beat_tops() {
+        // Unison beating carves deep periodic nulls into a partial's
+        // envelope (sum of detuned strings). Peak-hold bridges nulls
+        // narrower than its window, recovering the decay trend; beats
+        // slower than the window are only attenuated, not removed.
+        let t60 = 2.0;
+        let slope = -60.0 / t60;
+        let env: Vec<(f64, f64)> = (0..4000)
+            .map(|i| {
+                let t = i as f64 / 1000.0;
+                // 2 Hz beat: |cos| nulls every 0.25 s (≪ 0.7 s window),
+                // ~40 dB deep.
+                let beat_db = 20.0
+                    * (2.0 * std::f64::consts::PI * 2.0 * t)
+                        .cos()
+                        .abs()
+                        .max(1e-2)
+                        .log10();
+                (t, slope * t + beat_db)
+            })
+            .collect();
+
+        let raw_fit = crate::decay_fit::fit_single(&env).unwrap();
+        let held = peak_hold(&env, 0.7);
+        let held_fit = crate::decay_fit::fit_single(&held).unwrap();
+
+        // Symmetric ripple leaves the least-squares slope unbiased, so the
+        // T60 accuracy claim holds for the peak-held curve; the value of
+        // peak-hold is killing the ripple RESIDUAL, which otherwise feeds
+        // BIC model selection garbage.
+        let held_err = (held_fit.t60() - t60).abs() / t60;
+        assert!(held_err < 0.05, "peak-held T60 err {held_err}");
+        assert!(
+            held_fit.rss < raw_fit.rss / 10.0,
+            "peak-hold must remove ripple residual: held rss {} vs raw {}",
+            held_fit.rss,
+            raw_fit.rss
         );
     }
 

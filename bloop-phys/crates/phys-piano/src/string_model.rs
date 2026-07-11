@@ -137,6 +137,9 @@ pub struct StiffString {
     delay_length: usize,
     /// Parameters.
     params: StringParams,
+    /// Rail values read in `bridge_wave()`, consumed by `finish_sample()`.
+    pending_upper_out: f64,
+    pending_lower_out: f64,
 }
 
 impl StiffString {
@@ -153,11 +156,8 @@ impl StiffString {
         let total_delay = sample_rate / params.fundamental_hz;
 
         // Build dispersion chain first to know its group delay contribution
-        let dispersion = AllpassChain::design_for_b(
-            params.b_coefficient,
-            params.fundamental_hz,
-            sample_rate,
-        );
+        let dispersion =
+            AllpassChain::design_for_b(params.b_coefficient, params.fundamental_hz, sample_rate);
 
         // Compute actual group delay at the fundamental frequency
         let dispersion_delay = dispersion.group_delay_at(params.fundamental_hz, sample_rate);
@@ -219,38 +219,59 @@ impl StiffString {
             strike_index,
             delay_length,
             params,
+            pending_upper_out: 0.0,
+            pending_lower_out: 0.0,
         }
     }
 
-    /// Inject force at the strike point and process one sample.
+    /// Inject force at the strike point and process one sample with a
+    /// rigid (perfectly reflecting) bridge — the standalone-string path.
     ///
     /// `force`: Contact force from hammer (N). Converted to velocity
     /// impulse using string impedance Z = sqrt(T * ρ).
     ///
-    /// Returns: Bridge output (sum of upper rail at bridge end).
+    /// Returns: Bridge output (upper rail at bridge end).
+    ///
+    /// Coupled operation (shared bridge across unison strings) uses the
+    /// two-phase `bridge_wave()` / `finish_sample()` pair instead, so the
+    /// junction can scatter waves *between* strings.
     #[inline]
     pub fn process_one(&mut self, force: f64) -> f64 {
-        // Read from both rails
-        let upper_out = self.upper.read();
-        let lower_out = self.lower.read_raw();
+        let a = self.bridge_wave();
+        // Rigid bridge: reflect with inversion, no energy leaves.
+        self.finish_sample(-a, force)
+    }
 
-        // Bridge junction: apply loss + dispersion, reflect with inversion
-        let bridge_in = upper_out;
-        let filtered = self.loss.process(bridge_in);
-        let dispersed = self.dispersion.process(filtered);
-        // Reflect with inversion at bridge (fixed end)
-        let reflected = -dispersed;
+    /// Phase 1 of a coupled sample: read both rails and return this
+    /// string's outgoing bridge wave (after loss + dispersion filtering).
+    /// Must be followed by exactly one `finish_sample()` call.
+    #[inline]
+    pub fn bridge_wave(&mut self) -> f64 {
+        self.pending_upper_out = self.upper.read();
+        // read() (not read_raw()): the lower rail carries the fractional
+        // part of the loop delay via its Thiran allpass. Bypassing it
+        // quantizes the pitch to integer samples — at C4 a 1-cent unison
+        // detune is 0.095 samples, so all unison strings would collapse to
+        // identical delays and phase-lock (no beat, no aftersound).
+        self.pending_lower_out = self.lower.read();
+        self.dispersion
+            .process(self.loss.process(self.pending_upper_out))
+    }
 
-        // Write reflected wave into lower rail
-        self.lower.write(reflected);
+    /// Phase 2 of a coupled sample: accept the bridge-scattered wave
+    /// (computed at the junction from ALL strings' outgoing waves), run
+    /// the nut end, and inject the hammer force.
+    ///
+    /// Returns: raw upper-rail output at the bridge end for this sample.
+    #[inline]
+    pub fn finish_sample(&mut self, bridge_reflected: f64, force: f64) -> f64 {
+        self.lower.write(bridge_reflected);
 
         // Nut junction: reflection with inversion + distributed damping filter
-        let nut_in = lower_out;
-        let nut_filtered = self.nut_filter_2.process(self.nut_filter_1.process(nut_in));
-        let nut_reflected = -nut_filtered;
-
-        // Write into upper rail
-        self.upper.write(nut_reflected);
+        let nut_filtered = self
+            .nut_filter_2
+            .process(self.nut_filter_1.process(self.pending_lower_out));
+        self.upper.write(-nut_filtered);
 
         // Force injection at strike point (velocity impulse into both rails)
         if force.abs() > 1e-15 {
@@ -260,15 +281,15 @@ impl StiffString {
             // Z ≈ sqrt(T * ρ) for this string, but we use a generic scale
             // that produces good results
             let injection = force * 1e-5; // Empirical scale factor
-            self.upper.add_at(self.strike_index.min(self.upper.length() - 1), injection);
+            self.upper
+                .add_at(self.strike_index.min(self.upper.length() - 1), injection);
             self.lower.add_at(
                 self.lower.length().saturating_sub(self.strike_index).max(0),
                 injection,
             );
         }
 
-        // Output: bridge force (upper rail at bridge)
-        upper_out
+        self.pending_upper_out
     }
 
     /// Read the string displacement at the strike point.
@@ -277,10 +298,12 @@ impl StiffString {
     #[inline]
     pub fn displacement_at_strike(&self) -> f64 {
         // Sum of upper and lower rail at the strike point
-        let u = self.upper.read_at(self.strike_index.min(self.upper.length() - 1));
-        let l = self.lower.read_at(
-            self.lower.length().saturating_sub(self.strike_index).max(0),
-        );
+        let u = self
+            .upper
+            .read_at(self.strike_index.min(self.upper.length() - 1));
+        let l = self
+            .lower
+            .read_at(self.lower.length().saturating_sub(self.strike_index).max(0));
         u + l
     }
 
@@ -307,6 +330,8 @@ impl StiffString {
         self.loss.reset();
         self.nut_filter_1.reset();
         self.nut_filter_2.reset();
+        self.pending_upper_out = 0.0;
+        self.pending_lower_out = 0.0;
     }
 }
 
@@ -319,10 +344,16 @@ mod tests {
         let params = StringParams::for_midi_note(60); // C4
         let string = StiffString::new(params, 44100.0, 0.125);
         // C4 = 261.63 Hz, delay ≈ 44100/261.63 ≈ 168 samples
-        assert!(string.delay_length() > 100 && string.delay_length() < 250,
-            "delay_length = {}", string.delay_length());
-        assert!(string.strike_index() > 10 && string.strike_index() < 30,
-            "strike_index = {}", string.strike_index());
+        assert!(
+            string.delay_length() > 100 && string.delay_length() < 250,
+            "delay_length = {}",
+            string.delay_length()
+        );
+        assert!(
+            string.strike_index() > 10 && string.strike_index() < 30,
+            "strike_index = {}",
+            string.strike_index()
+        );
     }
 
     #[test]
@@ -368,7 +399,10 @@ mod tests {
             }
         }
 
-        assert!(has_output, "string should produce output after force injection");
+        assert!(
+            has_output,
+            "string should produce output after force injection"
+        );
     }
 
     #[test]

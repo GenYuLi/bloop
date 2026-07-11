@@ -26,15 +26,20 @@ use crate::string_model::{StiffString, StringParams};
 /// Maximum number of unison strings per key.
 const MAX_UNISON: usize = 3;
 
-/// Detuning range for unison strings in cents.
+/// Default unison detune spread in cents.
 /// Real pianos have ~0.5–2 cents detuning between unison strings.
-const UNISON_DETUNE_CENTS: f64 = 1.0;
+/// Calibration target (design 2026-07-06-cmaes-calibration §4.1 dim 8).
+pub const DEFAULT_UNISON_DETUNE_CENTS: f64 = 1.0;
 
-/// Bridge impedance ratio relative to string impedance.
-/// Higher = more independent strings (slower energy transfer).
-/// Lower = stronger coupling (faster initial decay).
-/// Typical range: 5–50 for grand piano.
-const BRIDGE_IMPEDANCE_RATIO: f64 = 20.0;
+/// Default bridge impedance ratio Z_bridge / Z_string.
+///
+/// Sets the per-round-trip loss of the strings' IN-PHASE mode through the
+/// bridge junction (anti-phase modes reflect losslessly — the Weinreich
+/// aftersound). Common-mode reflection per trip is ρ = 1 − 2N/(N + Zb),
+/// so decay rate ≈ −20·log₁₀(ρ)·f0 dB/s. At C4 (N=3, f0=262 Hz):
+/// Zb=2000 → ρ≈0.997 → ~7 dB/s prompt decay, the literature magnitude
+/// (Weinreich 1977). Calibration refines per note (design §4.1 dim 9).
+pub const DEFAULT_BRIDGE_IMPEDANCE_RATIO: f64 = 2000.0;
 
 /// Parameters for a coupled string group (one piano key).
 #[derive(Debug, Clone)]
@@ -47,6 +52,12 @@ pub struct CoupledParams {
     pub num_unison: usize,
     /// Whether this key has a damper.
     pub has_damper: bool,
+    /// Unison detune spread in cents (outermost string pair). Controls the
+    /// beat rate and thus the prompt/aftersound knee position.
+    pub detune_cents: f64,
+    /// Bridge impedance ratio Z_bridge / Z_string. Controls how fast the
+    /// in-phase mode drains through the bridge (prompt decay rate).
+    pub bridge_ratio: f64,
 }
 
 /// Injection pre-emphasis gain in dB.
@@ -107,7 +118,7 @@ impl CoupledStrings {
             } else {
                 // Spread detuning symmetrically around center
                 let offset = (i as f64 - (n as f64 - 1.0) / 2.0) / (n as f64 - 1.0).max(1.0);
-                offset * UNISON_DETUNE_CENTS
+                offset * params.detune_cents
             };
 
             let freq_ratio = 2.0_f64.powf(detune / 1200.0);
@@ -148,7 +159,7 @@ impl CoupledStrings {
             hammer,
             strings,
             num_strings: n,
-            bridge_ratio: BRIDGE_IMPEDANCE_RATIO,
+            bridge_ratio: params.bridge_ratio,
             has_damper: params.has_damper,
             damper_on: true,
             damper_decay,
@@ -180,7 +191,8 @@ impl CoupledStrings {
     pub fn process_one(&mut self) -> f64 {
         // 1. Read string displacement at strike point (average of all strings)
         let y_avg = if self.hammer.is_active() {
-            self.strings.iter()
+            self.strings
+                .iter()
                 .map(|s| s.displacement_at_strike())
                 .sum::<f64>()
                 / self.num_strings as f64
@@ -196,35 +208,37 @@ impl CoupledStrings {
         let force_raw = self.hammer.process_one(y_avg);
         let force = self.preemph.process(force_raw);
 
-        // 3. Process each string and collect bridge outputs
-        let mut bridge_outputs = [0.0f64; MAX_UNISON];
+        // 3. Bridge junction with scattering (Weinreich 1977).
+        //
+        // All unison strings terminate on ONE bridge point of impedance
+        // Z_bridge. With string impedances normalized to 1, junction
+        // velocity is v = 2·Σa_i / (N + Zb) and the wave scattered back
+        // into string i is b_i = v − a_i.
+        //
+        // Two limits show the physics:
+        //   Zb → ∞:  v = 0, b_i = −a_i        (rigid bridge, no coupling)
+        //   in-phase mode (all a equal):       reflects with ρ = 1−2N/(N+Zb)
+        //                                      → energy drains → PROMPT decay
+        //   anti-phase modes (Σa = 0): v = 0 → reflect losslessly
+        //                                      → energy locked → AFTERSOUND
+        // Detuned strings drift from in-phase to anti-phase, so the output
+        // migrates from fast to slow decay — the dual-decay envelope.
+        let mut waves = [0.0f64; MAX_UNISON];
         for (i, string) in self.strings.iter_mut().enumerate() {
-            let string_force = force / self.num_strings as f64;
-            bridge_outputs[i] = string.process_one(string_force);
+            waves[i] = string.bridge_wave();
+        }
+        let wave_sum: f64 = waves[..self.num_strings].iter().sum();
+        let junction_v = 2.0 * wave_sum / (self.num_strings as f64 + self.bridge_ratio);
+
+        let string_force = force / self.num_strings as f64;
+        for (i, string) in self.strings.iter_mut().enumerate() {
+            string.finish_sample(junction_v - waves[i], string_force);
         }
 
-        // 4. Bridge coupling via scattering matrix
-        // S = I - 2/(ΣZ_i + Z_bridge) × Z × [1 1 ... 1]
-        // For identical strings with Z_string = 1 (normalized):
-        //   coupling = 2 / (N + bridge_ratio)
-        // Each string receives a fraction of all bridge outputs
-        if self.num_strings > 1 {
-            let coupling = 2.0 / (self.num_strings as f64 + self.bridge_ratio);
-            let sum_outputs: f64 = bridge_outputs[..self.num_strings].iter().sum();
-
-            // The scattered output: each string's contribution is modified
-            // by the coupling matrix. For the bridge output to the soundboard,
-            // we sum the bridge forces.
-            // The coupling mainly affects the energy exchange between strings,
-            // which is already handled by the scattering at the delay line
-            // boundaries. The bridge output is the sum of all string forces.
-            let _ = coupling; // Used implicitly through bridge impedance
-            let _ = sum_outputs;
-        }
-
-        // 5. Total bridge output (drives the soundboard)
-        let mut output: f64 = bridge_outputs[..self.num_strings].iter().sum();
-        output /= self.num_strings as f64; // Normalize
+        // 4. Bridge output drives the soundboard: proportional to junction
+        // velocity; scaled by (N+Zb)/(2N) = mean(a_i) to keep the output
+        // level independent of the coupling strength.
+        let mut output = wave_sum / self.num_strings as f64;
 
         // 6. Apply damper envelope
         if self.damper_on && self.has_damper {
@@ -270,6 +284,8 @@ mod tests {
             hammer_params: HammerParams::new(0.007, 4e8, 3.0, 0.125),
             num_unison: 3,
             has_damper: true,
+            detune_cents: DEFAULT_UNISON_DETUNE_CENTS,
+            bridge_ratio: DEFAULT_BRIDGE_IMPEDANCE_RATIO,
         }
     }
 
@@ -336,6 +352,8 @@ mod tests {
             hammer_params: HammerParams::new(0.011, 1e8, 2.5, 0.125),
             num_unison: 1,
             has_damper: true,
+            detune_cents: DEFAULT_UNISON_DETUNE_CENTS,
+            bridge_ratio: DEFAULT_BRIDGE_IMPEDANCE_RATIO,
         };
         let mut cs = CoupledStrings::new(&params, 44100.0);
         cs.note_on(80);
@@ -359,5 +377,66 @@ mod tests {
         cs.clear();
         let out = cs.process_one();
         assert!(out.abs() < 1e-10, "should be silent after clear");
+    }
+
+    /// Render `secs` of output for a C4 key with the given unison detune.
+    fn render_c4(detune_cents: f64, secs: f64) -> Vec<f64> {
+        let mut params = make_c4_params();
+        params.detune_cents = detune_cents;
+        params.has_damper = false; // let it ring for decay analysis
+        let mut cs = CoupledStrings::new(&params, 44100.0);
+        cs.note_on(80);
+        (0..(secs * 44100.0) as usize)
+            .map(|_| cs.process_one())
+            .collect()
+    }
+
+    /// Fit the fundamental's decay envelope with phys-measure, peak-held
+    /// to bridge unison-beat nulls (same preprocessing as analyze_note).
+    fn fundamental_decay(buf: &[f64]) -> phys_measure::decay_fit::DecayFit {
+        let env = phys_measure::partials::partial_envelope(buf, 44100.0, 261.63, 30.0);
+        let region: Vec<(f64, f64)> = env
+            .iter()
+            .copied()
+            .filter(|&(t, _)| (0.05..5.8).contains(&t))
+            .collect();
+        let held = phys_measure::partials::peak_hold(&region, 0.7);
+        phys_measure::decay_fit::fit_decay(&held).unwrap()
+    }
+
+    /// The Weinreich mechanism (master plan §2.3 / C0.2): bridge coupling
+    /// with detuned unisons must produce a real dual decay — in-phase
+    /// energy drains through the bridge (prompt), anti-phase energy
+    /// survives (aftersound). With zero detune the strings stay locked in
+    /// the in-phase mode forever, so the decay must be single-segment.
+    ///
+    /// (Knee-position-vs-detune monotonicity is deliberately NOT asserted:
+    /// on beat-modulated envelopes the knee estimator is not a stable
+    /// ordering statistic; that relationship is exercised through the full
+    /// calibration loss in Phase C1 instead.)
+    #[test]
+    fn bridge_coupling_produces_dual_decay_only_with_detune() {
+        use phys_measure::decay_fit::DecayFit;
+
+        // 2 cents: the realistic unison spread. Beyond ~3 cents the energy
+        // recycles between string configurations fast enough that the
+        // envelope becomes a damped oscillation rather than two clean
+        // slopes — real pianos are tuned inside the two-slope regime.
+        let fit = fundamental_decay(&render_c4(2.0, 6.0));
+        let DecayFit::Dual(d) = fit else {
+            panic!("detune 2c: expected dual decay, got {fit:?}");
+        };
+        assert!(
+            d.after.t60() > d.prompt.t60(),
+            "aftersound must be slower: prompt {} vs after {}",
+            d.prompt.t60(),
+            d.after.t60()
+        );
+
+        let fit = fundamental_decay(&render_c4(0.0, 6.0));
+        assert!(
+            matches!(fit, DecayFit::Single(_)),
+            "zero detune must stay in-phase (single decay), got {fit:?}"
+        );
     }
 }

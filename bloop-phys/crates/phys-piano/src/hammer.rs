@@ -71,7 +71,7 @@ impl HammerParams {
         } else if n < 65.0 {
             0.125 - (n - 40.0) * 0.0016 // 0.125 to ~0.085
         } else {
-            0.085 - (n - 65.0) * 0.001  // 0.085 to ~0.062
+            0.085 - (n - 65.0) * 0.001 // 0.085 to ~0.062
         };
 
         Self {
@@ -261,13 +261,26 @@ mod tests {
     #[test]
     fn test_hammer_params_c4() {
         let params = HammerParams::for_midi_note(60);
-        assert!(params.mass > 0.003 && params.mass < 0.012,
-            "C4 mass = {}kg", params.mass);
-        assert!(params.exponent > 2.0 && params.exponent < 4.0,
-            "C4 exponent = {}", params.exponent);
-        assert!(params.stiffness > 1e6, "C4 stiffness = {}", params.stiffness);
-        assert!((params.strike_ratio - 0.125).abs() < 0.01,
-            "C4 strike_ratio = {}", params.strike_ratio);
+        assert!(
+            params.mass > 0.003 && params.mass < 0.012,
+            "C4 mass = {}kg",
+            params.mass
+        );
+        assert!(
+            params.exponent > 2.0 && params.exponent < 4.0,
+            "C4 exponent = {}",
+            params.exponent
+        );
+        assert!(
+            params.stiffness > 1e6,
+            "C4 stiffness = {}",
+            params.stiffness
+        );
+        assert!(
+            (params.strike_ratio - 0.125).abs() < 0.01,
+            "C4 strike_ratio = {}",
+            params.strike_ratio
+        );
     }
 
     #[test]
@@ -295,7 +308,10 @@ mod tests {
 
         assert!(contact_started, "hammer should make contact");
         assert!(released, "hammer should release");
-        assert!(peak_force > 1.0, "peak force should be significant: {peak_force}");
+        assert!(
+            peak_force > 1.0,
+            "peak force should be significant: {peak_force}"
+        );
     }
 
     #[test]
@@ -308,8 +324,12 @@ mod tests {
         let mut pp_contact = 0u32;
         for _ in 0..2000 {
             let f = hammer_pp.process_one(0.0);
-            if f > 0.0 { pp_contact += 1; }
-            if !hammer_pp.is_active() && pp_contact > 0 { break; }
+            if f > 0.0 {
+                pp_contact += 1;
+            }
+            if !hammer_pp.is_active() && pp_contact > 0 {
+                break;
+            }
         }
 
         // ff: velocity = 120
@@ -318,8 +338,12 @@ mod tests {
         let mut ff_contact = 0u32;
         for _ in 0..2000 {
             let f = hammer_ff.process_one(0.0);
-            if f > 0.0 { ff_contact += 1; }
-            if !hammer_ff.is_active() && ff_contact > 0 { break; }
+            if f > 0.0 {
+                ff_contact += 1;
+            }
+            if !hammer_ff.is_active() && ff_contact > 0 {
+                break;
+            }
         }
 
         assert!(
@@ -356,7 +380,9 @@ mod tests {
 
         for _ in 0..2000 {
             hammer.process_one(0.0);
-            if !hammer.is_active() { break; }
+            if !hammer.is_active() {
+                break;
+            }
         }
 
         let final_speed = hammer.velocity().abs();

@@ -33,9 +33,9 @@ const MAX_MIDI: u8 = 108;
 /// Get number of unison strings for a MIDI note.
 fn num_unison_for_midi(midi: u8) -> usize {
     match midi {
-        21..=35 => 1,  // A0 to B1: single string (wound bass)
-        36..=44 => 2,  // C2 to G#2: double strings (transition)
-        _ => 3,        // A2 to C8: triple strings
+        21..=35 => 1, // A0 to B1: single string (wound bass)
+        36..=44 => 2, // C2 to G#2: double strings (transition)
+        _ => 3,       // A2 to C8: triple strings
     }
 }
 
@@ -52,6 +52,8 @@ pub fn params_for_note(midi: u8) -> CoupledParams {
         hammer_params: HammerParams::for_midi_note(midi),
         num_unison: num_unison_for_midi(midi),
         has_damper: has_damper(midi),
+        detune_cents: crate::coupled_strings::DEFAULT_UNISON_DETUNE_CENTS,
+        bridge_ratio: crate::coupled_strings::DEFAULT_BRIDGE_IMPEDANCE_RATIO,
     }
 }
 
@@ -133,8 +135,7 @@ impl PianoModel {
             // Una corda: lift one string off the hammer path
             params.num_unison = params.num_unison.saturating_sub(1).max(1);
             // Slight hammer-position shift (lighter contact)
-            params.hammer_params.strike_ratio =
-                (params.hammer_params.strike_ratio + 0.02).min(0.5);
+            params.hammer_params.strike_ratio = (params.hammer_params.strike_ratio + 0.02).min(0.5);
             // Softer felt compresses less → lower stiffness
             params.hammer_params.stiffness *= 0.85;
         }
@@ -355,11 +356,8 @@ mod tests {
         let ff = render_note(60, 120, 0.5, 0.0, 44100.0);
 
         // Simple brightness proxy: ratio of sample differences (high-freq energy)
-        let hf_energy = |buf: &[f64]| -> f64 {
-            buf.windows(2)
-                .map(|w| (w[1] - w[0]).powi(2))
-                .sum::<f64>()
-        };
+        let hf_energy =
+            |buf: &[f64]| -> f64 { buf.windows(2).map(|w| (w[1] - w[0]).powi(2)).sum::<f64>() };
 
         let pp_hf = hf_energy(&pp);
         let ff_hf = hf_energy(&ff);
@@ -399,8 +397,8 @@ mod tests {
 
     #[test]
     fn test_has_damper() {
-        assert!(has_damper(60));   // C4 has damper
-        assert!(!has_damper(96));  // C7 no damper
+        assert!(has_damper(60)); // C4 has damper
+        assert!(!has_damper(96)); // C7 no damper
         assert!(!has_damper(108)); // C8 no damper
     }
 

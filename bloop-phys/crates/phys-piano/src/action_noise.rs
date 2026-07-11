@@ -226,7 +226,7 @@ mod tests {
         let mut an_soft = ActionNoise::new(44100.0);
         let mut an_loud = ActionNoise::new(44100.0);
 
-        an_soft.note_on(20);  // pp
+        an_soft.note_on(20); // pp
         an_loud.note_on(120); // ff
 
         let mut energy_soft = 0.0_f64;

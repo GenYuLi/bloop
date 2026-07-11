@@ -22,64 +22,57 @@ fn main() {
     let notes: Vec<(f64, u8, u8, f64)> = vec![
         // Bar 1-2: Db major arpeggiated chords (gentle)
         // Left hand bass
-        (0.0,   49, 50, w * 2.0),   // Db2
-        (0.0,   56, 45, w * 2.0),   // Ab2
-
+        (0.0, 49, 50, w * 2.0), // Db2
+        (0.0, 56, 45, w * 2.0), // Ab2
         // Right hand melody — pp, flowing
-        (0.0,   73, 55, q),          // Db5
-        (q,     72, 50, q),          // C5
-        (q*2.0, 68, 55, h),          // Ab4
-
-        (w,     73, 55, q),          // Db5
-        (w+q,   72, 50, q),          // C5
-        (w+q*2.0, 68, 55, h),        // Ab4
-
+        (0.0, 73, 55, q),     // Db5
+        (q, 72, 50, q),       // C5
+        (q * 2.0, 68, 55, h), // Ab4
+        (w, 73, 55, q),       // Db5
+        (w + q, 72, 50, q),   // C5
+        (w + q * 2.0, 68, 55, h), // Ab4
         // Bar 3-4
-        (w*2.0, 44, 50, w * 2.0),   // Ab1 bass
-        (w*2.0, 51, 45, w * 2.0),   // Eb2
-
-        (w*2.0,     75, 60, q),      // Eb5
-        (w*2.0+q,   73, 55, q),      // Db5
-        (w*2.0+q*2.0, 72, 55, q),    // C5
-        (w*2.0+q*3.0, 68, 55, q),    // Ab4
-
-        (w*3.0,     73, 58, q),      // Db5
-        (w*3.0+q,   72, 52, q),      // C5
-        (w*3.0+q*2.0, 68, 52, h),    // Ab4
-
+        (w * 2.0, 44, 50, w * 2.0), // Ab1 bass
+        (w * 2.0, 51, 45, w * 2.0), // Eb2
+        (w * 2.0, 75, 60, q),       // Eb5
+        (w * 2.0 + q, 73, 55, q),   // Db5
+        (w * 2.0 + q * 2.0, 72, 55, q), // C5
+        (w * 2.0 + q * 3.0, 68, 55, q), // Ab4
+        (w * 3.0, 73, 58, q),       // Db5
+        (w * 3.0 + q, 72, 52, q),   // C5
+        (w * 3.0 + q * 2.0, 68, 52, h), // Ab4
         // Bar 5-6: rising phrase
-        (w*4.0, 49, 50, w * 2.0),   // Db2
-        (w*4.0, 56, 45, w * 2.0),   // Ab2
-
-        (w*4.0,       68, 60, e),    // Ab4
-        (w*4.0+e,     70, 58, e),    // Bb4
-        (w*4.0+q,     72, 62, q),    // C5
-        (w*4.0+h,     73, 65, q),    // Db5
-        (w*4.0+h+q,   75, 60, q),    // Eb5
-
-        (w*5.0,       76, 65, h),    // E5
-        (w*5.0+h,     75, 58, h),    // Eb5
-
+        (w * 4.0, 49, 50, w * 2.0), // Db2
+        (w * 4.0, 56, 45, w * 2.0), // Ab2
+        (w * 4.0, 68, 60, e),       // Ab4
+        (w * 4.0 + e, 70, 58, e),   // Bb4
+        (w * 4.0 + q, 72, 62, q),   // C5
+        (w * 4.0 + h, 73, 65, q),   // Db5
+        (w * 4.0 + h + q, 75, 60, q), // Eb5
+        (w * 5.0, 76, 65, h),       // E5
+        (w * 5.0 + h, 75, 58, h),   // Eb5
         // Bar 7-8: gentle descent to rest
-        (w*6.0, 46, 48, w * 2.0),   // Bb1
-        (w*6.0, 53, 45, w * 2.0),   // F2
-
-        (w*6.0,       73, 55, q),    // Db5
-        (w*6.0+q,     72, 50, q),    // C5
-        (w*6.0+h,     68, 55, h),    // Ab4
-
-        (w*7.0,       65, 50, q),    // F4
-        (w*7.0+q,     64, 45, q),    // E4
-        (w*7.0+h,     61, 40, w),    // Db4 — ending, pp
+        (w * 6.0, 46, 48, w * 2.0), // Bb1
+        (w * 6.0, 53, 45, w * 2.0), // F2
+        (w * 6.0, 73, 55, q),       // Db5
+        (w * 6.0 + q, 72, 50, q),   // C5
+        (w * 6.0 + h, 68, 55, h),   // Ab4
+        (w * 7.0, 65, 50, q),       // F4
+        (w * 7.0 + q, 64, 45, q),   // E4
+        (w * 7.0 + h, 61, 40, w),   // Db4 — ending, pp
     ];
 
     let tail = 3.0; // seconds of reverb tail after last note
-    let last_end = notes.iter()
+    let last_end = notes
+        .iter()
         .map(|(t, _, _, d)| t + d)
         .fold(0.0_f64, f64::max);
     let total_samples = ((last_end + tail) * sr) as usize;
 
-    println!("Rendering Clair de Lune excerpt ({:.1}s)...", total_samples as f64 / sr);
+    println!(
+        "Rendering Clair de Lune excerpt ({:.1}s)...",
+        total_samples as f64 / sr
+    );
 
     let mut buffer = vec![0.0f64; total_samples];
     let mut note_offs: Vec<(usize, u8)> = Vec::new();
