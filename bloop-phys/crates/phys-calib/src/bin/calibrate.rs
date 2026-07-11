@@ -130,11 +130,44 @@ fn self_test(midi: u8, budget: usize) -> ExitCode {
             },
         );
     }
+    // Effective decay-curve agreement: the b1/b2/bridge triangle is
+    // degenerate in individual values (C1 lab notes), but loss-equivalent
+    // combinations must still reproduce the per-partial T60 PROFILE. This
+    // measures what the ear-relevant feature actually recovered.
+    let mut t60_err_sum = 0.0;
+    let mut t60_err_n = 0usize;
+    for t in &targets {
+        let (params, gain) = to_note_params(&best_phys, t.midi, t.render_f0_hz);
+        let mut buf = render_note_raw(
+            t.midi,
+            t.midi_velocity,
+            RENDER_HOLD_SECS,
+            0.0,
+            SAMPLE_RATE,
+            &params,
+        );
+        for s in &mut buf {
+            *s *= gain;
+        }
+        if let Ok(analysis) = analyze_note(&buf, SAMPLE_RATE, t.midi, t.reference.velocity) {
+            for r in &t.reference.partials {
+                if let Some(a) = analysis.partials.iter().find(|a| a.index == r.index) {
+                    t60_err_sum += (a.t60_prompt / r.t60_prompt).ln().abs();
+                    t60_err_n += 1;
+                }
+            }
+        }
+    }
+    let t60_profile_err = t60_err_sum / t60_err_n.max(1) as f64;
     println!(
-        "\nbest loss {:.6} after {} evals (truth loss = 0 by construction)",
+        "\ndecay-profile agreement: mean |ln(T60 ratio)| = {t60_profile_err:.4} over {t60_err_n} partials"
+    );
+
+    println!(
+        "best loss {:.6} after {} evals (truth loss = 0 by construction)",
         result.best_loss, result.evals
     );
-    println!("gate: {}", if gate_pass { "PASS" } else { "FAIL" });
+    println!("gate (per-param): {}", if gate_pass { "PASS" } else { "FAIL" });
     if gate_pass {
         ExitCode::SUCCESS
     } else {
