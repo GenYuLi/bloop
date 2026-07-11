@@ -21,6 +21,18 @@ use std::fmt;
 /// magnitude above this.
 const DEGENERATE_SXX_SECS2: f64 = 1e-12;
 
+/// Default knee search range (design doc §5.4): piano prompt/aftersound
+/// transitions live well inside 0.1–4 s after onset.
+const DEFAULT_KNEE_MIN_SECS: f64 = 0.1;
+const DEFAULT_KNEE_MAX_SECS: f64 = 4.0;
+/// 50 ms grid step: fine enough for the ±10% knee accuracy spec down to
+/// knees of ~0.5 s, and 79 candidates keep the search cheap.
+const DEFAULT_KNEE_STEP_SECS: f64 = 0.05;
+
+/// A regression needs at least 2 points, so a knee candidate is only valid
+/// if it leaves that many on both sides.
+const MIN_POINTS_PER_SEGMENT: usize = 2;
+
 /// Fitting failed because the input cannot support the model at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecayFitError {
@@ -28,6 +40,8 @@ pub enum DecayFitError {
     NotEnoughPoints { got: usize },
     /// All timestamps are (effectively) identical.
     DegenerateTimeAxis,
+    /// No knee candidate in the grid leaves enough points on both sides.
+    NoValidKnee,
 }
 
 impl fmt::Display for DecayFitError {
@@ -38,6 +52,9 @@ impl fmt::Display for DecayFitError {
             }
             Self::DegenerateTimeAxis => {
                 write!(f, "decay fit needs distinct timestamps")
+            }
+            Self::NoValidKnee => {
+                write!(f, "no knee candidate splits the envelope into two fittable segments")
             }
         }
     }
@@ -72,6 +89,73 @@ impl SingleFit {
             60.0 / -self.slope_db_per_s
         }
     }
+}
+
+/// Knee candidate grid for dual-segment fitting: `min_secs` to `max_secs`
+/// inclusive, in `step_secs` increments.
+#[derive(Debug, Clone, Copy)]
+pub struct KneeGrid {
+    pub min_secs: f64,
+    pub max_secs: f64,
+    pub step_secs: f64,
+}
+
+impl Default for KneeGrid {
+    fn default() -> Self {
+        Self {
+            min_secs: DEFAULT_KNEE_MIN_SECS,
+            max_secs: DEFAULT_KNEE_MAX_SECS,
+            step_secs: DEFAULT_KNEE_STEP_SECS,
+        }
+    }
+}
+
+/// Result of fitting a dual-segment decay model (prompt sound + aftersound).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DualFit {
+    /// Knee position in seconds; points with `t <= knee` belong to the
+    /// prompt segment.
+    pub knee_secs: f64,
+    /// Fit of the segment before the knee (fast decay).
+    pub prompt: SingleFit,
+    /// Fit of the segment after the knee (slow decay).
+    pub after: SingleFit,
+    /// Combined residual sum of squares of both segments (dB²).
+    pub rss: f64,
+}
+
+/// Fit a dual-segment decay by grid search over knee candidates, fitting
+/// each side independently and keeping the split with the smallest total
+/// residual. `env` must be time-ordered (envelopes are by construction).
+pub fn fit_dual(env: &[(f64, f64)], grid: &KneeGrid) -> Result<DualFit, DecayFitError> {
+    debug_assert!(
+        env.windows(2).all(|w| w[0].0 <= w[1].0),
+        "envelope must be time-ordered"
+    );
+
+    let num_steps = ((grid.max_secs - grid.min_secs) / grid.step_secs).round() as usize;
+    let mut best: Option<DualFit> = None;
+    for i in 0..=num_steps {
+        let knee = grid.min_secs + i as f64 * grid.step_secs;
+        let split = env.partition_point(|&(t, _)| t <= knee);
+        if split < MIN_POINTS_PER_SEGMENT || env.len() - split < MIN_POINTS_PER_SEGMENT {
+            continue;
+        }
+        let (Ok(prompt), Ok(after)) = (fit_single(&env[..split]), fit_single(&env[split..]))
+        else {
+            continue;
+        };
+        let rss = prompt.rss + after.rss;
+        if best.is_none_or(|b| rss < b.rss) {
+            best = Some(DualFit {
+                knee_secs: knee,
+                prompt,
+                after,
+                rss,
+            });
+        }
+    }
+    best.ok_or(DecayFitError::NoValidKnee)
 }
 
 /// Fit a single-segment decay to `env`, a series of `(time_secs, level_db)`
@@ -174,5 +258,58 @@ mod tests {
     fn identical_timestamps_is_error() {
         let env = [(1.0, -1.0), (1.0, -2.0), (1.0, -3.0)];
         assert_eq!(fit_single(&env), Err(DecayFitError::DegenerateTimeAxis));
+    }
+
+    /// Two-segment envelope, continuous at the knee (prompt sound then
+    /// aftersound, Weinreich 1977).
+    fn dual_env(
+        slope_prompt: f64,
+        slope_after: f64,
+        knee_secs: f64,
+        dur_secs: f64,
+        dt: f64,
+    ) -> Vec<(f64, f64)> {
+        let level_at_knee = slope_prompt * knee_secs;
+        let n = (dur_secs / dt) as usize;
+        (0..n)
+            .map(|i| {
+                let t = i as f64 * dt;
+                let db = if t <= knee_secs {
+                    slope_prompt * t
+                } else {
+                    level_at_knee + slope_after * (t - knee_secs)
+                };
+                (t, db)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn recovers_dual_decay_knee_and_slopes() {
+        // Spec: -20/-6 dB/s, knee = 0.8 s → knee ±10%, both T60 within 10%.
+        let env = dual_env(-20.0, -6.0, 0.8, 3.0, 0.01);
+        let fit = fit_dual(&env, &KneeGrid::default()).unwrap();
+        assert_relative_eq!(fit.knee_secs, 0.8, max_relative = 0.10);
+        assert_relative_eq!(fit.prompt.t60(), 60.0 / 20.0, max_relative = 0.10);
+        assert_relative_eq!(fit.after.t60(), 60.0 / 6.0, max_relative = 0.10);
+    }
+
+    #[test]
+    fn dual_fit_beats_single_on_two_segment_data() {
+        let env = dual_env(-20.0, -6.0, 0.8, 3.0, 0.01);
+        let single = fit_single(&env).unwrap();
+        let dual = fit_dual(&env, &KneeGrid::default()).unwrap();
+        assert!(dual.rss < single.rss);
+    }
+
+    #[test]
+    fn knee_grid_outside_data_is_error() {
+        // Envelope much shorter than the smallest knee candidate: no split
+        // leaves 2 points on both sides, so there is nothing to fit.
+        let env = line_env(-30.0, 0.0, 0.05, 0.01);
+        assert_eq!(
+            fit_dual(&env, &KneeGrid::default()),
+            Err(DecayFitError::NoValidKnee)
+        );
     }
 }
