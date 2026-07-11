@@ -118,8 +118,7 @@ pub fn detect_onset(signal: &[f64], sample_rate: f64) -> Option<usize> {
         let mut sumsq: f64 = signal[..win].iter().map(|s| s * s).sum();
         let deltas: Vec<f64> = (1..=signal.len() - win)
             .map(|i| {
-                sumsq += signal[i + win - 1] * signal[i + win - 1]
-                    - signal[i - 1] * signal[i - 1];
+                sumsq += signal[i + win - 1] * signal[i + win - 1] - signal[i - 1] * signal[i - 1];
                 sumsq.max(0.0) // running subtraction may drift slightly negative
             })
             .collect();
@@ -245,7 +244,8 @@ fn magnitude_spectrum_db(segment: &[f64], sample_rate: f64) -> (Vec<f64>, f64) {
 /// interpolation of spectral peaks, JOS SASP).
 fn find_peak(spec_db: &[f64], bin_hz: f64, center_hz: f64, cents: f64) -> Option<(f64, f64)> {
     let lo = ((center_hz * (-cents / 1200.0).exp2() / bin_hz).floor() as usize).max(1);
-    let hi = ((center_hz * (cents / 1200.0).exp2() / bin_hz).ceil() as usize).min(spec_db.len() - 2);
+    let hi =
+        ((center_hz * (cents / 1200.0).exp2() / bin_hz).ceil() as usize).min(spec_db.len() - 2);
     if lo > hi {
         return None;
     }
@@ -392,11 +392,123 @@ pub fn analyze_note(
     })
 }
 
+/// Per-term clamp inside the distance: one wildly-off partial (e.g. a
+/// clamped T60) must rank the candidate badly but not erase the gradient
+/// information carried by every other partial.
+const DISTANCE_TERM_CLAMP: f64 = 10.0;
+
+/// Fixed penalty for a partial present on one side only (design §5.1).
+const MISSING_PARTIAL_PENALTY: f64 = 1.0;
+
+/// Fixed penalty when exactly one side has a dual-decay knee (design §5.1).
+const KNEE_MISMATCH_PENALTY: f64 = 1.0;
+
+/// Normalizers that bring each loss term to roughly unit scale
+/// (calibration design §5.1): 10 cents, 6 dB.
+const CENTS_SCALE: f64 = 10.0;
+const DB_SCALE: f64 = 6.0;
+
+/// Loss-term weights for `partial_distance` (calibration design §5.1).
+#[derive(Debug, Clone, Copy)]
+pub struct PartialWeights {
+    /// Partial frequency deviation term (spectral losses are pitch-blind,
+    /// Turian & Henry 2020 — this term must exist independently).
+    pub w_f: f64,
+    /// Decay (T60) term.
+    pub w_t: f64,
+    /// Initial amplitude distribution term.
+    pub w_a: f64,
+    /// Dual-decay knee term.
+    pub w_k: f64,
+    /// Attack band term.
+    pub w_b: f64,
+}
+
+impl Default for PartialWeights {
+    fn default() -> Self {
+        Self {
+            w_f: 2.0,
+            w_t: 2.0,
+            w_a: 1.0,
+            w_k: 1.0,
+            w_b: 1.0,
+        }
+    }
+}
+
+/// Weighted feature distance between two note analyses — the main loss of
+/// the calibration loop (calibration design §5.1, minus the perceptual
+/// term which lives in phys-calib).
+///
+/// Partials are paired by index; unpaired partials incur a fixed penalty.
+/// Every per-partial term is clamped so a single pathological partial
+/// cannot drown out the rest.
+pub fn partial_distance(reference: &NoteAnalysis, test: &NoteAnalysis, w: &PartialWeights) -> f64 {
+    let clamp = |x: f64| x.min(DISTANCE_TERM_CLAMP);
+
+    let mut freq_term = 0.0;
+    let mut t60_term = 0.0;
+    let mut amp_term = 0.0;
+    let mut knee_term = 0.0;
+    let mut paired = 0usize;
+
+    for r in &reference.partials {
+        let Some(t) = test.partials.iter().find(|t| t.index == r.index) else {
+            continue;
+        };
+        paired += 1;
+        freq_term += clamp((t.cents_dev - r.cents_dev).abs() / CENTS_SCALE);
+        t60_term += clamp((t.t60_prompt / r.t60_prompt).ln().abs());
+        amp_term += clamp((t.initial_db - r.initial_db).abs() / DB_SCALE);
+        knee_term += match (r.knee_secs, t.knee_secs) {
+            (Some(rk), Some(tk)) => clamp((tk / rk).ln().abs()),
+            (None, None) => 0.0,
+            _ => KNEE_MISMATCH_PENALTY,
+        };
+    }
+
+    let n_ref = reference.partials.len();
+    let n_test = test.partials.len();
+    let missing = (n_ref - paired) + (n_test - paired);
+    let missing_term = if n_ref > 0 {
+        missing as f64 * MISSING_PARTIAL_PENALTY / n_ref as f64
+    } else {
+        0.0
+    };
+
+    let mean = |sum: f64| if paired > 0 { sum / paired as f64 } else { 0.0 };
+
+    let bands = reference
+        .attack_bands_db
+        .len()
+        .min(test.attack_bands_db.len());
+    let attack_term = if bands > 0 {
+        (0..bands)
+            .map(|i| {
+                clamp((test.attack_bands_db[i] - reference.attack_bands_db[i]).abs() / DB_SCALE)
+            })
+            .sum::<f64>()
+            / bands as f64
+    } else {
+        0.0
+    };
+
+    w.w_f * mean(freq_term)
+        + w.w_t * mean(t60_term)
+        + w.w_a * mean(amp_term)
+        + w.w_k * mean(knee_term)
+        + w.w_b * attack_term
+        + missing_term
+}
+
 /// Median level of the trailing fraction of an envelope — the noise floor
 /// estimate for `fit_decay_with_floor`.
 fn tail_median_db(env: &[(f64, f64)]) -> f64 {
     let tail_len = ((env.len() as f64 * FLOOR_ESTIMATE_TAIL_FRACTION) as usize).max(1);
-    let mut tail: Vec<f64> = env[env.len() - tail_len..].iter().map(|&(_, y)| y).collect();
+    let mut tail: Vec<f64> = env[env.len() - tail_len..]
+        .iter()
+        .map(|&(_, y)| y)
+        .collect();
     tail.sort_by(f64::total_cmp);
     tail[tail.len() / 2]
 }
@@ -465,11 +577,9 @@ pub fn attack_bands_db(signal: &[f64], sample_rate: f64) -> Vec<f64> {
         .iter()
         .map(|&fc| {
             let lo = ((fc * (-1.0_f64 / 6.0).exp2() / bin_hz).round() as usize).max(1);
-            let hi = ((fc * (1.0_f64 / 6.0).exp2() / bin_hz).round() as usize)
-                .min(spec_db.len() - 1);
-            let power: f64 = (lo..=hi)
-                .map(|k| 10.0_f64.powf(spec_db[k] / 10.0))
-                .sum();
+            let hi =
+                ((fc * (1.0_f64 / 6.0).exp2() / bin_hz).round() as usize).min(spec_db.len() - 1);
+            let power: f64 = (lo..=hi).map(|k| 10.0_f64.powf(spec_db[k] / 10.0)).sum();
             10.0 * power.max(1e-300).log10()
         })
         .collect()
@@ -716,7 +826,11 @@ mod tests {
 
         assert_eq!(analysis.midi, 69);
         assert_eq!(analysis.velocity, 80);
-        assert!(analysis.partials.len() > 10, "got {} partials", analysis.partials.len());
+        assert!(
+            analysis.partials.len() > 10,
+            "got {} partials",
+            analysis.partials.len()
+        );
         assert!(cents_between(analysis.f0_hz, 440.0).abs() < 1.0);
         assert!((analysis.b_coefficient - 0.0012).abs() / 0.0012 < 0.05);
         assert_eq!(analysis.attack_bands_db.len(), 21);
@@ -758,5 +872,72 @@ mod tests {
             analyze_note(&signal, SR, 60, 80),
             Err(AnalysisError::NoOnset)
         ));
+    }
+
+    /// Hand-built analysis for distance tests — no signal processing.
+    fn synthetic_analysis() -> NoteAnalysis {
+        NoteAnalysis {
+            midi: 60,
+            velocity: 80,
+            f0_hz: 261.6,
+            b_coefficient: 0.0008,
+            partials: (1..=10)
+                .map(|n| PartialTrack {
+                    index: n,
+                    freq_hz: n as f64 * 261.6,
+                    cents_dev: 0.5 * (n * n) as f64 / 10.0,
+                    initial_db: -(n as f64),
+                    t60_prompt: 4.0 / n as f64,
+                    t60_after: (n <= 3).then(|| 12.0 / n as f64),
+                    knee_secs: (n <= 3).then_some(0.8),
+                })
+                .collect(),
+            attack_bands_db: (0..21).map(|i| -(i as f64)).collect(),
+        }
+    }
+
+    #[test]
+    fn distance_of_identical_analyses_is_zero() {
+        let a = synthetic_analysis();
+        assert_eq!(partial_distance(&a, &a, &PartialWeights::default()), 0.0);
+    }
+
+    #[test]
+    fn distance_grows_monotonically_with_perturbation() {
+        let reference = synthetic_analysis();
+        let w = PartialWeights::default();
+        let perturbed = |cents: f64, t60_factor: f64| {
+            let mut t = synthetic_analysis();
+            for p in &mut t.partials {
+                p.cents_dev += cents;
+                p.t60_prompt *= t60_factor;
+            }
+            partial_distance(&reference, &t, &w)
+        };
+        let small = perturbed(2.0, 1.1);
+        let large = perturbed(6.0, 1.5);
+        assert!(small > 0.0);
+        assert!(large > small, "large {large} <= small {small}");
+    }
+
+    #[test]
+    fn missing_partials_are_penalized() {
+        let reference = synthetic_analysis();
+        let mut test = synthetic_analysis();
+        test.partials.truncate(6);
+        let d = partial_distance(&reference, &test, &PartialWeights::default());
+        assert!(d > 0.0, "missing partials must cost, got {d}");
+    }
+
+    #[test]
+    fn knee_presence_mismatch_is_penalized() {
+        let reference = synthetic_analysis();
+        let mut test = synthetic_analysis();
+        for p in &mut test.partials {
+            p.t60_after = None;
+            p.knee_secs = None;
+        }
+        let d = partial_distance(&reference, &test, &PartialWeights::default());
+        assert!(d > 0.0, "knee mismatch must cost, got {d}");
     }
 }
