@@ -5,7 +5,7 @@ use phys_calib::param_space::{decode, to_note_params};
 use phys_measure::partials::analyze_note;
 use phys_piano::piano::{params_for_note, render_note_raw};
 
-const SELF_TEST_TRUTH: [f64; 10] = [0.42, 0.63, 0.55, 0.47, 0.58, 0.35, 0.6, 0.44, 0.52, 0.7];
+const SELF_TEST_TRUTH: [f64; 10] = [0.42, 0.63, 0.55, 0.47, 0.58, 0.62, 0.6, 0.44, 0.52, 0.7];
 
 fn main() {
     let table_f0 = params_for_note(60).string_params.fundamental_hz;

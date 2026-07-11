@@ -33,7 +33,7 @@ const RENDER_HOLD_SECS: f64 = 10.0;
 /// Ground-truth vector for the self-test: off-centre in every dimension so
 /// recovery is non-trivial, but well inside the bounds.
 const SELF_TEST_TRUTH: [f64; NUM_PARAMS] =
-    [0.42, 0.63, 0.55, 0.47, 0.58, 0.35, 0.6, 0.44, 0.52, 0.7];
+    [0.42, 0.63, 0.55, 0.47, 0.58, 0.62, 0.6, 0.44, 0.52, 0.7];
 
 /// Dimensions the C1 gate requires to be recovered within 5% (physical,
 /// relative): B, b1, b2, detune. Others may legitimately degenerate.
