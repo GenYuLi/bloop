@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use phys_calib::loss::{NoteTarget, calibration_loss};
-use phys_calib::optimize::{CalibConfig, minimize};
+use phys_calib::optimize::{CalibConfig, minimize, minimize_from};
 use phys_calib::param_space::{NUM_PARAMS, PARAM_SPECS, decode, encode, to_note_params};
 use phys_measure::partials::{NoteAnalysis, PartialWeights, analyze_note};
 use phys_piano::piano::{params_for_note, render_note_raw};
@@ -255,6 +255,11 @@ fn calibrate_note(
     ExitCode::SUCCESS
 }
 
+/// Fraction of the eval budget spent on the coarse restart stage; the rest
+/// polishes the winner with a small step size (design §6.3 two-stage).
+const COARSE_BUDGET_FRACTION: f64 = 0.7;
+const REFINE_SIGMA: f64 = 0.08;
+
 fn run_optimizer(targets: &[NoteTarget], budget: usize) -> phys_calib::optimize::OptimizeResult {
     let weights = PartialWeights::default();
     let evals = AtomicUsize::new(0);
@@ -266,14 +271,38 @@ fn run_optimizer(targets: &[NoteTarget], budget: usize) -> phys_calib::optimize:
         }
         loss
     };
-    minimize(
-        objective,
+
+    let coarse = minimize(
+        &objective,
         NUM_PARAMS,
         &CalibConfig {
-            budget,
+            budget: (budget as f64 * COARSE_BUDGET_FRACTION) as usize,
             ..CalibConfig::default()
         },
-    )
+    );
+    eprintln!(
+        "  coarse stage done: loss {:.4} after {} evals, refining...",
+        coarse.best_loss, coarse.evals
+    );
+
+    let refined = minimize_from(
+        &objective,
+        &coarse.best_x,
+        &CalibConfig {
+            budget: budget.saturating_sub(coarse.evals).max(1),
+            sigma0: REFINE_SIGMA,
+            ..CalibConfig::default()
+        },
+    );
+
+    let total_evals = coarse.evals + refined.evals;
+    let mut best = if refined.best_loss < coarse.best_loss {
+        refined
+    } else {
+        coarse
+    };
+    best.evals = total_evals;
+    best
 }
 
 /// Peak-normalized 16-bit WAV for listening (raw levels are arbitrary).
