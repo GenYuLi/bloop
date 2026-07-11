@@ -10,8 +10,8 @@
 //!   4. Multi-resolution STFT loss — multi-scale spectral comparison
 
 pub mod decay_fit;
+pub mod dtw;
 pub mod lsd;
 pub mod mfcc;
-pub mod dtw;
-pub mod stft;
 pub mod report;
+pub mod stft;

@@ -90,8 +90,10 @@ impl ComparisonReport {
              LSD:  {:.2} dB (threshold: {:.1} dB) [{lsd_status}]\n\
              MFCC: {:.4} (threshold: {:.2}) [{mfcc_status}]\n\
              Overall: {overall}",
-            self.lsd.mean, self.thresholds.lsd_max,
-            self.mfcc_cosine_dist, self.thresholds.mfcc_cos_max,
+            self.lsd.mean,
+            self.thresholds.lsd_max,
+            self.mfcc_cosine_dist,
+            self.thresholds.mfcc_cos_max,
         )
     }
 }
@@ -177,9 +179,7 @@ mod tests {
             .map(|i| (2.0 * std::f64::consts::PI * 440.0 * i as f64 / sr).sin())
             .collect();
         // White noise (pseudo)
-        let sig_b: Vec<f64> = (0..44100)
-            .map(|i| (i as f64 * 1.618033988).sin())
-            .collect();
+        let sig_b: Vec<f64> = (0..44100).map(|i| (i as f64 * 1.618033988).sin()).collect();
 
         let report = compare(&sig_a, &sig_b, sr, Thresholds::default());
         assert_eq!(report.verdict, Verdict::Fail);

@@ -210,10 +210,7 @@ pub fn mfcc(spectrogram: &Spectrogram, sample_rate: f64, num_coeffs: usize) -> M
         vec![0.0; num_coeffs]
     };
 
-    MfccResult {
-        coefficients,
-        mean,
-    }
+    MfccResult { coefficients, mean }
 }
 
 /// Extract MFCCs directly from power spectra frames.
@@ -252,10 +249,7 @@ pub fn mfcc_from_power(
         vec![0.0; num_coeffs]
     };
 
-    MfccResult {
-        coefficients,
-        mean,
-    }
+    MfccResult { coefficients, mean }
 }
 
 /// Cosine distance between two vectors.
@@ -279,11 +273,7 @@ pub fn cosine_distance(a: &[f64], b: &[f64]) -> f64 {
 /// Compute MFCC cosine distance between two spectrograms.
 ///
 /// Extracts MFCCs from both, computes mean vectors, returns cosine distance.
-pub fn mfcc_distance(
-    ref_spec: &Spectrogram,
-    test_spec: &Spectrogram,
-    sample_rate: f64,
-) -> f64 {
+pub fn mfcc_distance(ref_spec: &Spectrogram, test_spec: &Spectrogram, sample_rate: f64) -> f64 {
     let ref_mfcc = mfcc(ref_spec, sample_rate, NUM_MFCC);
     let test_mfcc = mfcc(test_spec, sample_rate, NUM_MFCC);
     cosine_distance(&ref_mfcc.mean, &test_mfcc.mean)
@@ -309,7 +299,10 @@ mod tests {
     fn test_cosine_distance_identical() {
         let a = vec![1.0, 2.0, 3.0];
         let dist = cosine_distance(&a, &a);
-        assert!(dist < 1e-10, "identical vectors should have dist ≈ 0, got {dist}");
+        assert!(
+            dist < 1e-10,
+            "identical vectors should have dist ≈ 0, got {dist}"
+        );
     }
 
     #[test]
@@ -340,10 +333,7 @@ mod tests {
         assert_eq!(fb.filters.len(), 26);
         // Each filter should have at least one non-zero weight
         for (i, filter) in fb.filters.iter().enumerate() {
-            assert!(
-                !filter.is_empty(),
-                "filter {i} has no weights"
-            );
+            assert!(!filter.is_empty(), "filter {i} has no weights");
         }
     }
 

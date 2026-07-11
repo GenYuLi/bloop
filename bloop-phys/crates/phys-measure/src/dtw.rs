@@ -53,7 +53,10 @@ pub struct DtwResult {
 ///
 /// Panics if either input is empty.
 pub fn dtw_distance(seq_a: &[f64], seq_b: &[f64]) -> f64 {
-    assert!(!seq_a.is_empty() && !seq_b.is_empty(), "DTW inputs must be non-empty");
+    assert!(
+        !seq_a.is_empty() && !seq_b.is_empty(),
+        "DTW inputs must be non-empty"
+    );
 
     let n = seq_a.len();
     let m = seq_b.len();
@@ -98,7 +101,10 @@ pub fn dtw_distance(seq_a: &[f64], seq_b: &[f64]) -> f64 {
 ///
 /// Panics if either input is empty.
 pub fn dtw_align(seq_a: &[f64], seq_b: &[f64]) -> DtwResult {
-    assert!(!seq_a.is_empty() && !seq_b.is_empty(), "DTW inputs must be non-empty");
+    assert!(
+        !seq_a.is_empty() && !seq_b.is_empty(),
+        "DTW inputs must be non-empty"
+    );
 
     let n = seq_a.len();
     let m = seq_b.len();
@@ -160,7 +166,10 @@ pub fn dtw_align(seq_a: &[f64], seq_b: &[f64]) -> DtwResult {
 ///
 /// Panics if either input is empty.
 pub fn fast_dtw(seq_a: &[f64], seq_b: &[f64], radius: usize) -> f64 {
-    assert!(!seq_a.is_empty() && !seq_b.is_empty(), "DTW inputs must be non-empty");
+    assert!(
+        !seq_a.is_empty() && !seq_b.is_empty(),
+        "DTW inputs must be non-empty"
+    );
 
     let n = seq_a.len();
     let m = seq_b.len();
@@ -390,11 +399,7 @@ fn dtw_banded(seq_a: &[f64], seq_b: &[f64], band: &[(usize, usize)]) -> f64 {
 }
 
 /// DTW constrained to allowed cells with full path recovery.
-fn dtw_banded_with_path(
-    seq_a: &[f64],
-    seq_b: &[f64],
-    band: &[(usize, usize)],
-) -> DtwResult {
+fn dtw_banded_with_path(seq_a: &[f64], seq_b: &[f64], band: &[(usize, usize)]) -> DtwResult {
     use std::collections::HashMap;
 
     let n = seq_a.len();
@@ -502,7 +507,10 @@ mod tests {
     fn single_element_sequences() {
         let dist = dtw_distance(&[3.0], &[5.0]);
         let expected = 4.0; // (3 - 5)^2
-        assert!((dist - expected).abs() < EPS, "Expected {expected}, got {dist}");
+        assert!(
+            (dist - expected).abs() < EPS,
+            "Expected {expected}, got {dist}"
+        );
     }
 
     #[test]

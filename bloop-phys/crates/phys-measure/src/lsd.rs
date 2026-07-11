@@ -78,10 +78,7 @@ pub fn lsd(ref_spec: &Spectrogram, test_spec: &Spectrogram) -> LsdResult {
         .collect();
 
     let mean = per_frame.iter().sum::<f64>() / per_frame.len() as f64;
-    let max = per_frame
-        .iter()
-        .cloned()
-        .fold(f64::NEG_INFINITY, f64::max);
+    let max = per_frame.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
 
     let mut sorted = per_frame.clone();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -111,10 +108,7 @@ pub fn lsd_from_power(ref_power: &[Vec<f64>], test_power: &[Vec<f64>]) -> LsdRes
         .collect();
 
     let mean = per_frame.iter().sum::<f64>() / per_frame.len() as f64;
-    let max = per_frame
-        .iter()
-        .cloned()
-        .fold(f64::NEG_INFINITY, f64::max);
+    let max = per_frame.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
 
     let mut sorted = per_frame.clone();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
@@ -140,7 +134,10 @@ mod tests {
     fn test_identical_spectra_zero_lsd() {
         let power = vec![0.1, 0.5, 1.0, 0.3, 0.01];
         let lsd = lsd_frame(&power, &power);
-        assert!(lsd < 1e-10, "identical spectra should have LSD ≈ 0, got {lsd}");
+        assert!(
+            lsd < 1e-10,
+            "identical spectra should have LSD ≈ 0, got {lsd}"
+        );
     }
 
     #[test]
@@ -149,10 +146,7 @@ mod tests {
         let test_power = vec![0.1, 0.1, 0.1, 0.1]; // 10x less power = 10dB
         let lsd = lsd_frame(&ref_power, &test_power);
         // Expected: 10*log10(1.0/0.1) = 10 dB per bin → LSD = 10 dB
-        assert!(
-            (lsd - 10.0).abs() < 0.1,
-            "expected ~10 dB LSD, got {lsd}"
-        );
+        assert!((lsd - 10.0).abs() < 0.1, "expected ~10 dB LSD, got {lsd}");
     }
 
     #[test]

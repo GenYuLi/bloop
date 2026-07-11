@@ -114,6 +114,9 @@ TDD:先寫測試看它 fail,再實作到綠,每個任務一個 commit。
 
 ### Phase M0 — 衰減擬合 `decay_fit.rs`(預估 1–2 個工作天)
 
+> **狀態 2026-07-11**:M0.1–M0.4 code + 測試完成(Claude 代打,Withers 授權;
+> 14 個測試全綠)。**待 Withers code review + Feynman checkpoint 後才算關閉。**
+
 目標:輸入 log-amplitude 包絡(dB vs 秒),輸出單段或雙段衰減模型。
 純數學、零音訊依賴,是整個量測 pipeline 最深層的地基。
 

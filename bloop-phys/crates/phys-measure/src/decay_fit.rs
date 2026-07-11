@@ -47,6 +47,10 @@ const RSS_FLOOR_DB2: f64 = 1e-12;
 const SINGLE_PARAM_COUNT: f64 = 2.0;
 const DUAL_PARAM_COUNT: f64 = 5.0;
 
+/// Samples within this margin above the noise floor are dominated by it
+/// rather than by the decaying signal (design doc §5.4: floor + 6 dB).
+const NOISE_FLOOR_MARGIN_DB: f64 = 6.0;
+
 /// Fitting failed because the input cannot support the model at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecayFitError {
@@ -68,7 +72,10 @@ impl fmt::Display for DecayFitError {
                 write!(f, "decay fit needs distinct timestamps")
             }
             Self::NoValidKnee => {
-                write!(f, "no knee candidate splits the envelope into two fittable segments")
+                write!(
+                    f,
+                    "no knee candidate splits the envelope into two fittable segments"
+                )
             }
         }
     }
@@ -155,8 +162,7 @@ pub fn fit_dual(env: &[(f64, f64)], grid: &KneeGrid) -> Result<DualFit, DecayFit
         if split < MIN_POINTS_PER_SEGMENT || env.len() - split < MIN_POINTS_PER_SEGMENT {
             continue;
         }
-        let (Ok(prompt), Ok(after)) = (fit_single(&env[..split]), fit_single(&env[split..]))
-        else {
+        let (Ok(prompt), Ok(after)) = (fit_single(&env[..split]), fit_single(&env[split..])) else {
             continue;
         };
         let rss = prompt.rss + after.rss;
@@ -205,6 +211,22 @@ pub fn fit_decay(env: &[(f64, f64)]) -> Result<DecayFit, DecayFitError> {
     } else {
         Ok(DecayFit::Single(single))
     }
+}
+
+/// Like `fit_decay`, but first discards samples at or below
+/// `noise_floor_db` + 6 dB, where the measured envelope tracks the noise
+/// floor instead of the decay. Without this, the flattened tail drags T60
+/// long or gets fit as a fake aftersound.
+pub fn fit_decay_with_floor(
+    env: &[(f64, f64)],
+    noise_floor_db: f64,
+) -> Result<DecayFit, DecayFitError> {
+    let kept: Vec<(f64, f64)> = env
+        .iter()
+        .copied()
+        .filter(|&(_, y)| y > noise_floor_db + NOISE_FLOOR_MARGIN_DB)
+        .collect();
+    fit_decay(&kept)
 }
 
 /// Fit a single-segment decay to `env`, a series of `(time_secs, level_db)`
@@ -394,10 +416,7 @@ mod tests {
         // pair, so it must not be reported as one even though a dual fit
         // has lower residual.
         let env = dual_env(-20.0, -18.0, 0.8, 3.0, 0.01);
-        assert!(matches!(
-            fit_decay(&env).unwrap(),
-            DecayFit::Single(_)
-        ));
+        assert!(matches!(fit_decay(&env).unwrap(), DecayFit::Single(_)));
     }
 
     #[test]
@@ -408,6 +427,44 @@ mod tests {
         assert_eq!(
             fit_dual(&env, &KneeGrid::default()),
             Err(DecayFitError::NoValidKnee)
+        );
+    }
+
+    /// T60 = 2.0 s decay from 0 dB, recorded over a -40 dB noise floor: the
+    /// measured envelope flattens once the signal sinks into the floor.
+    fn floored_env() -> Vec<(f64, f64)> {
+        line_env(-30.0, 0.0, 3.0, 0.01)
+            .into_iter()
+            .map(|(t, y)| (t, y.max(-40.0)))
+            .collect()
+    }
+
+    #[test]
+    fn unguarded_fit_sees_noise_floor_as_aftersound() {
+        // Documents the failure mode M0.4 exists for: the flat tail looks
+        // exactly like a slow aftersound, so the model selector picks Dual.
+        assert!(matches!(
+            fit_decay(&floored_env()).unwrap(),
+            DecayFit::Dual(_)
+        ));
+    }
+
+    #[test]
+    fn floor_guard_recovers_t60_despite_noise_floor() {
+        // Spec: with the floor excluded (floor + 6 dB margin), the true
+        // single-segment decay is recovered within 5%.
+        match fit_decay_with_floor(&floored_env(), -40.0).unwrap() {
+            DecayFit::Single(s) => assert_relative_eq!(s.t60(), 2.0, max_relative = 0.05),
+            other => panic!("expected Single, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn envelope_entirely_below_floor_is_error() {
+        let env = line_env(-30.0, -50.0, 1.0, 0.01);
+        assert_eq!(
+            fit_decay_with_floor(&env, -40.0),
+            Err(DecayFitError::NotEnoughPoints { got: 0 })
         );
     }
 }

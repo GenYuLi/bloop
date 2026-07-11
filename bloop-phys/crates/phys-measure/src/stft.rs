@@ -262,9 +262,7 @@ mod tests {
         // Generate ~1 second of a pure sine wave.
         let num_samples = sample_rate as usize;
         let signal: Vec<f64> = (0..num_samples)
-            .map(|n| {
-                (2.0 * std::f64::consts::PI * freq * n as f64 / sample_rate).sin()
-            })
+            .map(|n| (2.0 * std::f64::consts::PI * freq * n as f64 / sample_rate).sin())
             .collect();
 
         let config = StftConfig {
