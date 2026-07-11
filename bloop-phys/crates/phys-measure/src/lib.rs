@@ -11,6 +11,7 @@
 
 pub mod decay_fit;
 pub mod dtw;
+pub mod partials;
 pub mod lsd;
 pub mod mfcc;
 pub mod report;
