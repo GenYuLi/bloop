@@ -25,7 +25,8 @@ Partial-level 特徵直接映射到物理參數：
 ## 2. 現狀
 
 `phys-measure` 已有：`stft.rs`（StftConfig/Spectrogram）、`lsd`、`mfcc`、
-`dtw`（dtw_align/apply_warp）、`zimtohrli`、`report.rs`（compare API）。
+`dtw`（dtw_align/apply_warp）、`report.rs`（compare API）。
+（**勘誤 2026-07-11**：原文誤列 `zimtohrli`——尚未實作，見 master plan Phase Z。）
 **缺**：任何 partial-level 分析。`phys-piano/reference/` 目錄尚不存在（無參考錄音）。
 
 ## 3. 模組結構

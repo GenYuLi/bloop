@@ -18,7 +18,8 @@ Pianoteq 的物理結構給出正確的參數空間（讓 pp/ff、踏板、力�
 fit 出來的，不是查論文查出來的。Modartt 創辦人 Philippe Guillaume 本身是
 最佳化/數值分析背景，這不是巧合。
 
-`phys-measure` 已經有 LSD + MFCC + Zimtohrli + DTW，等同 loss function。
+`phys-measure` 已經有 LSD + MFCC + DTW，等同 loss function
+（**勘誤 2026-07-11**：Zimtohrli 尚未實作，原文誤植；見 master plan §2.2 與 Phase Z）。
 缺的只是外面那圈迴圈：**render → 量測距離 → 最佳化器調參 → 重來**。
 目前手動調參是在做本該由最佳化器做的事，這是「無從下手」的根因。
 
