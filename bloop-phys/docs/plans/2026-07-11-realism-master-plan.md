@@ -132,6 +132,10 @@ TDD:先寫測試看它 fail,再實作到綠,每個任務一個 commit。
 
 ### Phase M1 — 逐泛音分析 `partials.rs`(預估 4–6 個工作天)
 
+> **狀態 2026-07-11**:M1.1–M1.6 完成(同 M0 待 review)。實作中兩個計畫外發現:
+> (1) f0+B 估計必須用**漸進追蹤**(固定諧波網格在真實 B 下會抓錯高次泛音);
+> (2) 新增 `peak_hold` 包絡前處理(unison 拍頻的深 null 會毒化衰減擬合的模型選擇)。
+
 詳細規格見 `2026-07-06-partial-tracking-design.md` §4–5(資料結構 `PartialTrack` /
 `NoteAnalysis`、`analyze_note()`、`partial_distance()`)。任務切分:
 
@@ -149,6 +153,11 @@ frame 好;LP 截止頻率的頻寬約束從哪來。(b) 預測:A0(27.5Hz)的第 
 C7 的第 3 泛音,哪個的 cents_dev 大?為什麼?(答案跟 B 隨音高的變化有關。)
 
 ### Phase M2 — Salamander 參考特徵表(預估 1–2 個工作天)
+
+> **狀態 2026-07-11**:M2.1/M2.2 完成 — 9 個錨點 JSON 已 commit。Sanity:C4 的 B
+> 跨力度一致(2.9e-4)、aftersound ~1 dB/s 吻合 Weinreich;prompt 率 29 dB/s 比
+> 文獻陡(近麥 + 兩段模型平均效應,同 pipeline 比較不受影響)。C7 特徵稀疏如預期。
+> M2.3(全 88 鍵)依計畫等 C2 通過。
 
 | # | 任務 | 內容 | 完成判準 |
 |---|------|------|----------|
@@ -171,6 +180,12 @@ C7 的第 3 泛音,哪個的 cents_dev 大?為什麼?(答案跟 B 隨音高的�
 不要讓移植工程擋住主線。
 
 ### Phase C0 — `phys-calib` 基礎設施(預估 3–4 個工作天)
+
+> **狀態 2026-07-11**:C0.1–C0.6 完成。**C0.2 的警訊全數證實並修復**(commit
+> cb46c38):scattering 係數真的被丟棄 + `read_raw()` 繞過 Thiran 使 detune
+> 整數化歸零 → 兩個 bug 修後 Weinreich 雙衰減真實湧現(有測試釘住)。
+> `bridge_ratio` 預設 20 → 2000(舊值是死代碼,啟用後每趟損失 74% 能量)。
+> 另修正:render hold 必須蓋滿分析窗(Salamander 主採樣無制音器)。
 
 新 crate `crates/phys-calib/`(結構見 calib 設計 §3)。
 
