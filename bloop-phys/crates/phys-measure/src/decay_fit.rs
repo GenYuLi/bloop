@@ -33,6 +33,20 @@ const DEFAULT_KNEE_STEP_SECS: f64 = 0.05;
 /// if it leaves that many on both sides.
 const MIN_POINTS_PER_SEGMENT: usize = 2;
 
+/// Dual model is only physically meaningful if the two slopes differ by at
+/// least this fraction of the prompt slope (design doc §5.4: below 20%,
+/// fall back to single to avoid fitting noise as a fake knee).
+const MIN_DUAL_SLOPE_DIFF_RATIO: f64 = 0.2;
+
+/// Floor for RSS inside BIC's logarithm: keeps perfectly-fitting synthetic
+/// data (RSS = 0) from producing ln(0) = -inf and breaking the comparison.
+const RSS_FLOOR_DB2: f64 = 1e-12;
+
+/// Free parameters per model for BIC: single = slope + intercept; dual adds
+/// a second slope/intercept pair and the knee position.
+const SINGLE_PARAM_COUNT: f64 = 2.0;
+const DUAL_PARAM_COUNT: f64 = 5.0;
+
 /// Fitting failed because the input cannot support the model at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DecayFitError {
@@ -156,6 +170,41 @@ pub fn fit_dual(env: &[(f64, f64)], grid: &KneeGrid) -> Result<DualFit, DecayFit
         }
     }
     best.ok_or(DecayFitError::NoValidKnee)
+}
+
+/// Model chosen by `fit_decay`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DecayFit {
+    Single(SingleFit),
+    Dual(DualFit),
+}
+
+/// Fit both models and select between them.
+///
+/// Dual wins only if (a) its slopes differ enough to be a physically
+/// meaningful prompt/aftersound pair, and (b) BIC prefers it — the residual
+/// improvement outweighs the 3 extra parameters. BIC under Gaussian
+/// residuals: `n·ln(RSS/n) + k·ln(n)`, lower is better.
+pub fn fit_decay(env: &[(f64, f64)]) -> Result<DecayFit, DecayFitError> {
+    let single = fit_single(env)?;
+    let dual = match fit_dual(env, &KneeGrid::default()) {
+        Ok(d) => d,
+        Err(DecayFitError::NoValidKnee) => return Ok(DecayFit::Single(single)),
+        Err(e) => return Err(e),
+    };
+
+    let slope_diff = (dual.prompt.slope_db_per_s - dual.after.slope_db_per_s).abs();
+    if slope_diff < MIN_DUAL_SLOPE_DIFF_RATIO * dual.prompt.slope_db_per_s.abs() {
+        return Ok(DecayFit::Single(single));
+    }
+
+    let n = env.len() as f64;
+    let bic = |rss: f64, k: f64| n * (rss.max(RSS_FLOOR_DB2) / n).ln() + k * n.ln();
+    if bic(dual.rss, DUAL_PARAM_COUNT) < bic(single.rss, SINGLE_PARAM_COUNT) {
+        Ok(DecayFit::Dual(dual))
+    } else {
+        Ok(DecayFit::Single(single))
+    }
 }
 
 /// Fit a single-segment decay to `env`, a series of `(time_secs, level_db)`
@@ -300,6 +349,55 @@ mod tests {
         let single = fit_single(&env).unwrap();
         let dual = fit_dual(&env, &KneeGrid::default()).unwrap();
         assert!(dual.rss < single.rss);
+    }
+
+    /// Deterministic uniform noise in ±amp_db, via a fixed-seed LCG — no
+    /// rand dependency, reproducible across runs (calibration determinism
+    /// rule applies to tests too).
+    fn add_noise_db(env: &mut [(f64, f64)], amp_db: f64) {
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        for (_, y) in env.iter_mut() {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let unit = (state >> 11) as f64 / (1u64 << 53) as f64;
+            *y += (unit - 0.5) * 2.0 * amp_db;
+        }
+    }
+
+    #[test]
+    fn selects_dual_model_on_two_segment_data() {
+        let env = dual_env(-20.0, -6.0, 0.8, 3.0, 0.01);
+        match fit_decay(&env).unwrap() {
+            DecayFit::Dual(d) => assert_relative_eq!(d.knee_secs, 0.8, max_relative = 0.10),
+            other => panic!("expected Dual, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn noisy_single_segment_rejects_false_knee() {
+        // Spec: single decay + noise ⇒ report Single. ±0.1 dB envelope
+        // jitter ≈ 1% amplitude jitter ≈ 40 dB SNR. Dual's extra freedom
+        // always shaves some residual; BIC's complexity penalty must win.
+        let mut env = line_env(-30.0, 0.0, 3.0, 0.01);
+        add_noise_db(&mut env, 0.1);
+        match fit_decay(&env).unwrap() {
+            DecayFit::Single(s) => assert_relative_eq!(s.t60(), 2.0, max_relative = 0.05),
+            other => panic!("expected Single, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn near_identical_slopes_fall_back_to_single() {
+        // A real but tiny bend (-20 vs -18 dB/s = 10% difference) is below
+        // the 20% threshold: physically uninteresting as a prompt/aftersound
+        // pair, so it must not be reported as one even though a dual fit
+        // has lower residual.
+        let env = dual_env(-20.0, -18.0, 0.8, 3.0, 0.01);
+        assert!(matches!(
+            fit_decay(&env).unwrap(),
+            DecayFit::Single(_)
+        ));
     }
 
     #[test]
