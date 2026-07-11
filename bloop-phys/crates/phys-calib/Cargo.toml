@@ -1,0 +1,18 @@
+[package]
+name = "phys-calib"
+description = "CMA-ES parameter calibration loop: render → measure → optimize"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+phys-piano = { path = "../phys-piano" }
+phys-measure = { path = "../phys-measure" }
+cmaes = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hound = { workspace = true }
+
+[dev-dependencies]
+approx = { workspace = true }

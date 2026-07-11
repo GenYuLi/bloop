@@ -5,6 +5,7 @@ members = [
     "crates/phys-measure",
     "crates/phys-piano",
     "crates/phys-export",
+    "crates/phys-calib",
 ]
 
 [workspace.package]
@@ -27,6 +28,11 @@ hound = "3.5"
 # Serialization (parameter tables)
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# Optimization (calibration loop, offline only).
+# default-features off: drops the plotters/fontconfig visualization stack.
+cmaes = { version = "0.2", default-features = false }
+rayon = "1"
 
 # Testing & Benchmarking
 approx = "0.5"
