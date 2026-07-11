@@ -9,6 +9,7 @@
 //!   3. MFCC cosine distance — timbral similarity
 //!   4. Multi-resolution STFT loss — multi-scale spectral comparison
 
+pub mod decay_fit;
 pub mod lsd;
 pub mod mfcc;
 pub mod dtw;
