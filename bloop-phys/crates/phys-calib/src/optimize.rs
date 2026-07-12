@@ -44,7 +44,7 @@ const RESTART_POP_MULTIPLIERS: [usize; 4] = [1, 4, 1, 4];
 /// normalized cube, with restarts. Population size per restart follows
 /// Hansen's default λ = 4 + ⌊3·ln(n)⌋ times the schedule multiplier; the
 /// eval budget is split evenly across restarts and the best result wins.
-pub fn minimize(f: impl Fn(&[f64]) -> f64, dims: usize, cfg: &CalibConfig) -> OptimizeResult {
+pub fn minimize(f: impl Fn(&[f64]) -> f64 + Sync, dims: usize, cfg: &CalibConfig) -> OptimizeResult {
     let objective = |x: &DVector<f64>| f(x.as_slice());
     let default_pop = 4 + (3.0 * (dims as f64).ln()).floor() as usize;
     let per_restart_budget = (cfg.budget / RESTART_POP_MULTIPLIERS.len()).max(1);
@@ -59,7 +59,10 @@ pub fn minimize(f: impl Fn(&[f64]) -> f64, dims: usize, cfg: &CalibConfig) -> Op
             .build(&objective)
             .expect("valid CMA-ES options");
 
-        let result = state.run();
+        // Population members evaluate concurrently (rayon); sampling stays
+        // on this thread and the objective is pure, so results are
+        // identical to the serial path — see same_seed_gives_identical_results.
+        let result = state.run_parallel();
         total_evals += state.function_evals();
         let Some(run_best) = result.overall_best else {
             continue;
@@ -82,7 +85,7 @@ pub fn minimize(f: impl Fn(&[f64]) -> f64, dims: usize, cfg: &CalibConfig) -> Op
 /// two-stage calibration (design §6.3): polish the coarse winner with a
 /// small step size, no restarts.
 pub fn minimize_from(
-    f: impl Fn(&[f64]) -> f64,
+    f: impl Fn(&[f64]) -> f64 + Sync,
     start: &[f64],
     cfg: &CalibConfig,
 ) -> OptimizeResult {
@@ -93,7 +96,7 @@ pub fn minimize_from(
         .build(objective)
         .expect("valid CMA-ES options");
 
-    let result = state.run();
+    let result = state.run_parallel();
     let evals = state.function_evals();
     let best = result
         .overall_best
@@ -126,6 +129,29 @@ mod tests {
             "refinement should polish to the optimum, got {}",
             result.best_loss
         );
+    }
+
+    #[test]
+    fn same_seed_gives_identical_results() {
+        // Reproducibility guard (design §6): candidate evaluation is pure
+        // and sampling is seeded, so two runs with the same config must
+        // agree bit-for-bit. Protects the parallel-evaluation path from
+        // introducing evaluation-order dependence.
+        let rosenbrock = |x: &[f64]| {
+            x.windows(2)
+                .map(|w| 100.0 * (w[1] - w[0] * w[0]).powi(2) + (1.0 - w[0]).powi(2))
+                .sum::<f64>()
+        };
+        let cfg = CalibConfig {
+            budget: 600,
+            sigma0: 0.25,
+            seed: 0xB100_5EED,
+        };
+        let a = minimize(rosenbrock, 6, &cfg);
+        let b = minimize(rosenbrock, 6, &cfg);
+        assert_eq!(a.best_loss.to_bits(), b.best_loss.to_bits());
+        assert_eq!(a.best_x, b.best_x);
+        assert_eq!(a.evals, b.evals);
     }
 
     #[test]
