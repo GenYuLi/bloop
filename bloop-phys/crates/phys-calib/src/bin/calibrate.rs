@@ -30,10 +30,25 @@ fn layer_to_velocity(layer: u8) -> u8 {
 /// the damper mid-comparison and corrupt every T60 feature).
 const RENDER_HOLD_SECS: f64 = 10.0;
 
-/// Ground-truth vector for the self-test: off-centre in every dimension so
-/// recovery is non-trivial, but well inside the bounds.
-const SELF_TEST_TRUTH: [f64; NUM_PARAMS] =
-    [0.42, 0.63, 0.55, 0.47, 0.58, 0.62, 0.6, 0.44, 0.52, 0.7];
+/// Ground-truth for the self-test, in PHYSICAL units so the tested
+/// instance stays fixed when the search box changes. Run 10 lesson: the
+/// truth used to be a normalized vector, so widening the box silently
+/// moved it to a different, harder instance (detune 1.8 → 4.8 cents) and
+/// the gate failed for the wrong reason. These are the run-8/9
+/// proven-recoverable values (old normalized vector decoded in the
+/// pre-widening box).
+const SELF_TEST_TRUTH_PHYS: [f64; NUM_PARAMS] = [
+    1.819_70e9,  // hammer_stiffness
+    3.26,        // hammer_exponent
+    0.115,       // strike_ratio
+    1.050_71e-3, // b_coefficient
+    0.367_623,   // b1_damping
+    1.258_93e-8, // b2_damping
+    1.8,         // detune_cents
+    1_517.16,    // bridge_ratio
+    1.096_48,    // output_gain
+    28.0,        // preemph_gain_db
+];
 
 /// Frequency-domain dimensions the C1 gate requires within 5%: B and
 /// detune. The decay-shaping triangle (b1, b2, bridge_ratio) is
@@ -84,7 +99,7 @@ fn main() -> ExitCode {
 /// optimizer recovers them. Must pass before touching real recordings.
 fn self_test(midi: u8, budget: usize) -> ExitCode {
     println!("== C1 self-calibration gate: midi {midi}, budget {budget} ==");
-    let truth_phys = decode(&SELF_TEST_TRUTH);
+    let truth_phys = SELF_TEST_TRUTH_PHYS;
 
     let table_f0 = params_for_note(midi).string_params.fundamental_hz;
     let targets: Vec<NoteTarget> = [2u8, 8, 14]
@@ -364,4 +379,24 @@ fn write_wav_normalized(path: &std::path::Path, buf: &[f64]) {
             .expect("write sample");
     }
     writer.finalize().expect("finalize wav");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_test_truth_is_strictly_interior_in_current_box() {
+        // The truth is defined in physical units precisely so that box
+        // changes cannot move it; this guard makes sure a future box
+        // change cannot strand it on (or outside) a bound either.
+        let x = encode(&SELF_TEST_TRUTH_PHYS);
+        for (i, &v) in x.iter().enumerate() {
+            assert!(
+                v > 0.02 && v < 0.98,
+                "{} encodes to {v:.3} — truth too close to a bound",
+                PARAM_SPECS[i].name
+            );
+        }
+    }
 }

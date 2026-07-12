@@ -36,7 +36,9 @@ pub const PARAM_SPECS: [ParamSpec; NUM_PARAMS] = [
     ParamSpec {
         name: "hammer_stiffness",
         lo: 1e8,
-        hi: 1e11,
+        // Stulov-form generalized stiffness reaches ~1e12 for hard treble
+        // hammers; A1's C2 fit also pinned the old 1e11 cap.
+        hi: 1e12,
         log_scale: true,
     },
     ParamSpec {
@@ -72,12 +74,16 @@ pub const PARAM_SPECS: [ParamSpec; NUM_PARAMS] = [
     ParamSpec {
         name: "detune_cents",
         lo: 0.0,
-        hi: 3.0,
+        // Measured unison spread in real pianos reaches ~8 cents in the
+        // treble (Kirk 1959 tolerance study); C7's C2 fit pinned the old 3.
+        hi: 8.0,
         log_scale: false,
     },
     ParamSpec {
         name: "bridge_ratio",
-        lo: 2e2,
+        // Killer-octave treble = low impedance ratio (fast energy drain);
+        // C7's C2 fit sat at 217 against the old lo of 200.
+        lo: 5e1,
         hi: 2e4,
         log_scale: true,
     },
@@ -90,7 +96,10 @@ pub const PARAM_SPECS: [ParamSpec; NUM_PARAMS] = [
     ParamSpec {
         name: "preemph_gain_db",
         lo: 0.0,
-        hi: 40.0,
+        // Diagnostic headroom: C7's C2 fit pinned the old 40. A fit that
+        // wants > 40 dB of pre-emphasis is a loud structural signal (hammer
+        // force spectrum too steep in the treble) — let it show, feed P1.
+        hi: 60.0,
         log_scale: false,
     },
 ];
@@ -189,6 +198,31 @@ mod tests {
         assert_relative_eq!(phys[1], PARAM_SPECS[1].lo, max_relative = 1e-12);
         assert!(clamp_penalty(&x) > 0.0);
         assert_eq!(clamp_penalty(&[0.5; NUM_PARAMS]), 0.0);
+    }
+
+    #[test]
+    fn c2_pinned_values_sit_strictly_interior() {
+        // C2 lesson (2026-07-13): the anchor calibrations pinned four
+        // parameters against the box — C7 wanted detune=3.0 (old hi),
+        // preemph=40 (old hi), bridge_ratio=217 (old lo 200); A1 wanted
+        // stiffness=8.3e10 (97% of the old log range). A bound-pinned
+        // optimum is unreadable: it means "more than allowed", not a
+        // value. The box must contain those points as interior so the
+        // C3 sweep can express what the data asks for.
+        let mut phys = decode(&[0.5; NUM_PARAMS]);
+        phys[0] = 8.3e10; // A1 hammer_stiffness
+        phys[6] = 3.0; // C7 detune_cents
+        phys[7] = 217.0; // C7 bridge_ratio
+        phys[9] = 40.0; // C7 preemph_gain_db
+        let x = encode(&phys);
+        for &i in &[0usize, 6, 7, 9] {
+            assert!(
+                x[i] > 0.02 && x[i] < 0.98,
+                "{} encodes to {:.3} — still pinned at a bound",
+                PARAM_SPECS[i].name,
+                x[i]
+            );
+        }
     }
 
     #[test]
