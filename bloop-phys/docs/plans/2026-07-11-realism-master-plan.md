@@ -230,6 +230,13 @@ C7 的第 3 泛音,哪個的 cents_dev 大?為什麼?(答案跟 B 隨音高的�
 
 ### Phase C2 — 錨點音校準(預估 2–3 個工作天 + 一夜機器時間)
 
+> **狀態 2026-07-12:計算部分完成,聽測待 Withers。**
+> C4 −53.7% ✅(40.44→18.74,達標);A1 −17.5% ⚠️(hammer/bridge 參數
+> 跑極端值 = 結構誤差補償,餵 P1);C7 baseline 壞掉(手調表 B 離譜),
+> 校準後 56.2 但 detune/preemph 頂上界 → **C3 前先放寬 treble 邊界**。
+> 詳細數據見 `2026-07-11-c1-lab-notes.md`。CMA-ES population 平行化已
+> 落地(4.5x,commit febcf7d),C3 全鍵掃描的機時預算可下修。
+
 - A1(33) / C4(60) / C7(96) × Salamander layer {2, 8, 14},兩段式
   (粗校 w_z=0 budget 2000 → 精修 budget 1000,精修 metric 依 Z.1 決策)。
 - 交付:3 份校準參數 + before/after WAV + 量測對比報告 + **聽測**。
