@@ -27,7 +27,10 @@ for midi in $midis; do
         json="$FEAT_DIR/midi${midi}_vel${layer}.json"
         [[ -f "$wav" ]] || continue
         [[ -f "$json" ]] && continue
-        ./target/release/analyze_wav "$wav" "$((10#$midi))" "$layer" "$json"
+        # Top-octave samples can defeat f0 detection (C8 has 1-3 partials
+        # under Nyquist); a failed analysis skips the note, not the sweep.
+        ./target/release/analyze_wav "$wav" "$((10#$midi))" "$layer" "$json" \
+            || echo "  (analysis failed — midi $((10#$midi)) vel$layer will be skipped)"
     done
 done
 
