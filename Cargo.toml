@@ -7,10 +7,6 @@ default-run = "bloop"
 [[bin]]
 name = "meterial_impulse"
 
-[[bin]]
-name = "audio_segment"
-path = "tools/audio_segment.rs"
-
 [dependencies]
 rayon = "1.11"
 cpal = "0.15"
