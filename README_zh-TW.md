@@ -295,3 +295,5 @@ cargo test
 MIT，詳見 [LICENSE](LICENSE)。
 
 `examples/hopes_and_dreams.bloop` 是 Undertale 曲目〈Hopes and Dreams〉（Toby Fox 作曲）的同人改編。原曲的著作權屬於原作者，不在 MIT 授權範圍內。
+
+取樣鋼琴 `salamander_piano`，以及 `bloop-phys` 裡鋼琴校準用的參考資料，使用 Alexander Holm 的 [Salamander Grand Piano V3](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html)，授權為 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。取樣本身不包含在這個 repo 內，可以用 `bloop-phys/tools/fetch_salamander.sh` 下載。

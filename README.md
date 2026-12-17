@@ -252,3 +252,5 @@ cargo test
 MIT. See [LICENSE](LICENSE).
 
 `examples/hopes_and_dreams.bloop` is a fan arrangement of "Hopes and Dreams" from Undertale, composed by Toby Fox. The composition belongs to its author and is not covered by the MIT license.
+
+The sampled `salamander_piano` instrument and the piano calibration reference data in `bloop-phys` use [Salamander Grand Piano V3](https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html) by Alexander Holm, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The samples are not part of this repository; `bloop-phys/tools/fetch_salamander.sh` downloads them.
