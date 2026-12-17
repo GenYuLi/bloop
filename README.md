@@ -2,6 +2,13 @@
 
 > A physics-based audio synthesizer written in Rust
 
+<p align="center">
+  <a href="https://genyuli.github.io/bloop/"><img src="https://img.shields.io/badge/%E2%96%B6%20Play-%E6%B1%9F%E6%B9%96%E8%A1%8C-2ea44f?style=for-the-badge" alt="Play 江湖行 in the browser"></a>
+  <a href="https://github.com/GenYuLi/bloop/raw/main/examples/jianghu_xing.mp3"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-MP3-0969da?style=for-the-badge" alt="Download 江湖行 (MP3)"></a>
+  <br>
+  <sub>江湖行 (Wandering the Jianghu): 45 seconds, three plucked-string voices, rendered entirely by bloop.</sub>
+</p>
+
 [繁體中文](README_zh-TW.md)
 
 Bloop generates sound from physical models — no audio samples baked in.

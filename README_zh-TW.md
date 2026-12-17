@@ -2,6 +2,13 @@
 
 > 以 Rust 撰寫的物理建模音訊合成器
 
+<p align="center">
+  <a href="https://genyuli.github.io/bloop/"><img src="https://img.shields.io/badge/%E2%96%B6%20%E6%92%AD%E6%94%BE-%E6%B1%9F%E6%B9%96%E8%A1%8C-2ea44f?style=for-the-badge" alt="在瀏覽器播放〈江湖行〉"></a>
+  <a href="https://github.com/GenYuLi/bloop/raw/main/examples/jianghu_xing.mp3"><img src="https://img.shields.io/badge/%E2%AC%87%20%E4%B8%8B%E8%BC%89-MP3-0969da?style=for-the-badge" alt="下載〈江湖行〉（MP3）"></a>
+  <br>
+  <sub>〈江湖行〉：45 秒，三個撥弦聲部，全部由 bloop 運算產生。</sub>
+</p>
+
 [English](README.md)
 
 Bloop 從物理模型生成聲音 — 沒有內建任何音訊取樣。
