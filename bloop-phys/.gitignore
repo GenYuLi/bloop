@@ -6,5 +6,5 @@ test_output/*.mp3
 *.wav
 *.mp3
 *.flac
-reference/download/
-reference/wav/
+**/reference/download/
+**/reference/wav/
