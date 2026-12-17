@@ -249,4 +249,6 @@ cargo test
 
 ## License
 
-See LICENSE file for details.
+MIT. See [LICENSE](LICENSE).
+
+`examples/hopes_and_dreams.bloop` is a fan arrangement of "Hopes and Dreams" from Undertale, composed by Toby Fox. The composition belongs to its author and is not covered by the MIT license.

@@ -292,4 +292,6 @@ cargo test
 
 ## 授權
 
-詳見 LICENSE 檔案。
+MIT，詳見 [LICENSE](LICENSE)。
+
+`examples/hopes_and_dreams.bloop` 是 Undertale 曲目〈Hopes and Dreams〉（Toby Fox 作曲）的同人改編。原曲的著作權屬於原作者，不在 MIT 授權範圍內。
